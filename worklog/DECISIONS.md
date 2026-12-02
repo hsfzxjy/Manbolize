@@ -1,12 +1,7 @@
-# Decision log
+# Decisions
 
-No empirical implementation decisions have been made. Product constraints are in `docs/MISSION.md`.
+Use generic GPT-SoVITS v2, generator and semantic weights from https://huggingface.co/lj1995/GPT-SoVITS/tree/8f8857563c040d542de108a2c18b0425abd6c9c5 (MIT model card). Reference source https://github.com/RVC-Boss/GPT-SoVITS/tree/6d51ffceafbf240145619af4c92408a6e54b7924 (MIT). No traceable Mambo actor/checkpoint/reference grant located. Fan-distributed game voice models are excluded. Select synthetic formant conditioning for development. Mambo acceptance and natural voice fidelity remain open.
 
-Append entries (or link a dedicated record) with:
-- ID/date and milestone
-- Question and actual constraints
-- Alternatives examined and evidence (source URLs/revisions, repros, results)
-- Decision, why, rejected alternatives, risks
-- Revisit condition
+Native C++ SDK https://github.com/Linductor-alkaid/genie-tts-native/tree/f13a491f9307da258c1471237addd184dcf7254f (MIT, 0.5.0, upstream Windows CPU SDK with ORT 1.31.0). Provides Chinese normalization, pinyin, g2pM, jieba and model session factory. Converter https://github.com/High-Logic/Genie-TTS/tree/276da5c73bfa7aee58a3da1f2f785c53adf43979 (MIT). HuBERT and RoBERTa from https://huggingface.co/High-Logic/Genie/tree/52b17272e0b7032415e85ad37b551db2386b1810 (MIT model card). Separate HFL model is Apache-2.0. No character-specific weights or recordings from that repository. Review individual notices before packaging.
 
-Keep the record proportionate; no formal ADR process for trivial choices.
+gsv.cpp requires a Python frontend and targets v5. MaidWhisper delegates synthesis to a separate Python service. GPT-SoVITS-Devel C++ has fixed speaker packaging but emphasizes CUDA and v2ProPlus. Start with Genie CPU v2 tested on this host, Win32, HTTP in the same process, and explicit OpenVINO sessions. Use CMake/MSVC C++20, clang-format Google base, compiler /W4, Python Ruff check/format. Large files stay ignored and repo-local.
