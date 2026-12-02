@@ -1,0 +1,10 @@
+#define ID_MAIN 101
+#define ID_TEXT 1001
+#define ID_GENERATE 1002
+#define ID_CANCEL 1003
+#define ID_PLAY 1004
+#define ID_SAVE 1005
+#define ID_STATUS 1006
+#define ID_HTTP 1007
+#define ID_PORT 1008
+#define ID_PROGRESS 1009

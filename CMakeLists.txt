@@ -1,0 +1,40 @@
+cmake_minimum_required(VERSION 3.24)
+project(EasyManbo LANGUAGES CXX RC)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(SDK "${CMAKE_SOURCE_DIR}/.cache/genie")
+# Pinned v0.5.0 source. Exclude the optional OpenJTalk backend and the C ABI.
+file(GLOB_RECURSE GENIE_SOURCES CONFIGURE_DEPENDS
+    "${SDK}/src/audio/*.cpp" "${SDK}/src/engine/*.cpp" "${SDK}/src/runtime/*.cpp"
+    "${SDK}/src/scheduler/*.cpp" "${SDK}/src/text/*.cpp")
+list(FILTER GENIE_SOURCES EXCLUDE REGEX "/text/japanese")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/text/pinyin_table.cpp")
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/pinyin_table.cpp"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/pinyin_table.py" "${SDK}/src/text/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/pinyin_table.cpp"
+    DEPENDS tools/pinyin_table.py "${SDK}/src/text/pinyin_table.cpp" VERBATIM)
+add_library(voice_engine STATIC ${GENIE_SOURCES} "${CMAKE_BINARY_DIR}/pinyin_table.cpp")
+target_include_directories(voice_engine PUBLIC "${SDK}/include" PRIVATE "${SDK}/src" "${CMAKE_BINARY_DIR}/include" "${CMAKE_SOURCE_DIR}/.cache/ort/build/native/include")
+set(PROJECT_VERSION 0.5.0)
+set(PROJECT_VERSION_MAJOR 0)
+set(PROJECT_VERSION_MINOR 5)
+set(PROJECT_VERSION_PATCH 0)
+configure_file("${SDK}/include/genie/version.hpp.in" "include/genie/version.hpp" @ONLY)
+target_compile_definitions(voice_engine PRIVATE GENIE_HAVE_ONNXRUNTIME=1 NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(voice_engine PRIVATE /utf-8 /bigobj /MP4)
+set(ORT "${CMAKE_SOURCE_DIR}/.cache/ort/runtimes/win-x64/native")
+add_executable(EasyManbo WIN32 src/main.cpp src/speech.cpp src/service.cpp src/intel.cpp src/window.rc src/EasyManbo.manifest)
+target_compile_options(EasyManbo PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8> $<$<COMPILE_LANGUAGE:CXX>:/W4> $<$<COMPILE_LANGUAGE:CXX>:/bigobj>)
+target_compile_definitions(EasyManbo PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
+target_include_directories(EasyManbo SYSTEM PRIVATE "${SDK}/include" "${CMAKE_SOURCE_DIR}/.cache/http" "${OPENVINO_ROOT}/include")
+target_link_directories(EasyManbo PRIVATE "${SDK}/lib" "${ORT}" "${OPENVINO_ROOT}/libs")
+target_link_libraries(EasyManbo PRIVATE voice_engine onnxruntime openvino ws2_32 winmm comdlg32 comctl32 shell32 advapi32 bcrypt)
+set_target_properties(EasyManbo PROPERTIES VS_DPI_AWARE "PerMonitor")
+
+
+
+add_executable(FreezeVoice EXCLUDE_FROM_ALL tools/freeze.cpp)
+target_compile_options(FreezeVoice PRIVATE /utf-8 /W4)
+target_link_directories(FreezeVoice PRIVATE "${ORT}")
+target_link_libraries(FreezeVoice PRIVATE voice_engine onnxruntime)
+add_custom_command(TARGET FreezeVoice POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${ORT}/onnxruntime.dll" "$<TARGET_FILE_DIR:FreezeVoice>")

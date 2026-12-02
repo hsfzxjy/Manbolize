@@ -5,7 +5,6 @@ import os
 import subprocess
 import sys
 import wave
-from pathlib import Path
 
 import espeakng_loader as espeak
 from fetch_models import FILES, ROOT, fetch

@@ -11,3 +11,13 @@ Pinned generic v2 base, model download hashes in tools/fetch_models.py. Developm
 FAIL as supplied: published RoBERTa returns float16 phone features and takes repeats. Native SDK expects float32 token features with host expansion. tools/bert.py taps the original token tensor after CLS/SEP removal. PASS: .venv/Scripts/python tools/probe_bert.py NPU GPU compared all 24×1024 expanded values bit-exactly against original ORT graph. On a 64-token masked bucket relative L2 error was 0.002240 on NPU, 0.002415 on GPU. Compile/first request 22.81/0.361 seconds on NPU and 6.36/0.027 on GPU under concurrent CPU testing. Actual execution devices NPU and GPU.0. These are individual stage tests.
 
 PASS native CPU DLL: genie_engine_create("artifacts/formant"), genie_engine_synthesize_wav with language 1 and text 重庆的银行今天几点开门？. artifacts/first.wav mono PCM16 32 kHz, 3.04 s, range -26372..26035. Sampling inside graph. Human pronunciation/similarity and PyTorch reference parity NOT RUN. Competing downloads initially invalidated a partial BERT file. Hash check stopped conversion, single retry returned the correct publisher hash.
+
+## E03 — Win32 / HTTP / physical heterogeneous synthesis
+
+Built EasyManbo.exe with CMake, Visual Studio 2022 and the pinned C++ engine source. The upstream Windows SDK static libraries are debug CRT and failed to link in Release (LNK2038). Rebuilt from source without kairo, retained real ORT CPU inference. MSVC rejected oversized source literals in the generated pinyin table. tools/pinyin_table.py re-encodes the same UTF-8 bytes at build time.
+
+PASS independent CPU CLI generated artifacts/appcpu.wav. PASS launch from dist/本地 测试 with --serve --port 19880 --intel. One HTTP request advanced NPU RoBERTa from 1 to 2 and GPU semantic encoder from 0 to 1, with no fallback. Initial NPU count is reference conditioning. Devices execute sequentially. CPU runs AR and waveform synthesis. On the stated host, python tools/check_http.py --port 19880 --out artifacts/hetero-baseline passed four GETs, 13 negative cases, three real WAVs and contention (200 and 429). Warm 3.04/2.68/5.92 seconds of speech took 3.25/2.86/5.30 seconds. Results in artifacts/hetero-baseline/report.json. One run per sentence.
+
+## E04 — Exact fixed conditioning
+
+cmake --build build --config Release --target FreezeVoice then .venv/Scripts/python tools/fix_voice.py. The exact resampled and padded native reference is passed through the pinned CPU HuBERT. Output 1×768×267. Fixed graph returns the identical 205,056 float32 values on the same waveform. Graph 820,415 bytes replaces graph plus weights of 188,979,373 bytes. Source baseline preserved. Modified reference audio requires regeneration.
