@@ -8,6 +8,7 @@
 #include <filesystem>
 
 #include "genie/json.hpp"
+#include "genie/sha256.hpp"
 
 using namespace std::chrono_literals;
 std::wstring wide(const std::string& text) {
@@ -33,8 +34,21 @@ std::string utf8(const std::wstring& text) {
 void Speech::load(bool intel) {
     try {
         enumerate(devices);
-        genie::SessionConfig config;
-        config.intra_op_threads = 4;
+        auto files = genie::json::parse_file("files.json");
+        if (!files.find("voice/manifest.json"))
+            throw std::runtime_error("Incomplete installation manifest.");
+        for (const auto& [path, meta] : files.as_object()) {
+            if (!path.starts_with("voice/")) continue;
+            auto& row = meta.as_array();
+            if (row.size() != 2 || !row[1].is_string() || !std::filesystem::is_regular_file(path) ||
+                genie::to_hex(genie::sha256_file(path)) != row[1].as_string())
+                throw std::runtime_error("Voice file damaged or missing. Extract a fresh copy: " + path);
+        }
+        genie::EngineConfig config;
+        config.verify_voice_package =
+            false;  // The complete package digest check above includes external weights.
+        config.session.intra_op_threads = 4;
+        config.session.enable_io_binding = false;
         genie::SessionFactory factory = [this, intel](const std::string& path,
                                                       const genie::SessionConfig& settings) {
             if (intel) return intel_session(path, settings, devices);
@@ -88,8 +102,12 @@ std::string Speech::synth(const std::string& text, const std::function<bool()>& 
             put(pcm, static_cast<uint16_t>(std::lrint(std::clamp(s, -1.f, 1.f) * 32767.f)), 2);
     }
     if (failure) std::rethrow_exception(failure);
-    if (auto* f = channel->footer(); f && f->error)
-        throw Failure(400, "synthesis_failed", f->error->what());
+    if (auto* f = channel->footer(); f && f->error) {
+        if (f->error->code() == genie::ErrorCode::InvalidArgument ||
+            f->error->code() == genie::ErrorCode::Unsupported)
+            throw Failure(400, "unsupported_input", f->error->what());
+        throw Failure(500, "inference_error", "Local inference failed.");
+    }
     if (pcm.empty()) throw Failure(500, "empty_audio", "Engine returned empty audio.");
     if (before == devices.npu_runs.load() + devices.gpu_runs.load()) ++devices.cpu_requests;
     std::string wav = "RIFF";

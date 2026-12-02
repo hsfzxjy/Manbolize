@@ -2,3 +2,10 @@ BasedOnStyle: Google
 IndentWidth: 4
 ColumnLimit: 105
 SortIncludes: CaseSensitive
+IncludeCategories:
+  - Regex: '^<windows\.h>$'
+    Priority: -1
+  - Regex: '^<'
+    Priority: 2
+  - Regex: '.*'
+    Priority: 3

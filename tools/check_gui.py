@@ -1,0 +1,146 @@
+"""Exercise the real Win32 dialog, cancel, export and GUI/API contention on Windows."""
+
+import argparse
+import ctypes as c
+from ctypes import wintypes as w
+import os
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from check_http import ROOT, TEXTS, measure, payload, request
+
+u = c.WinDLL("user32", use_last_error=True)
+CB = c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+u.GetDlgItem.argtypes = [w.HWND, c.c_int]
+u.GetDlgItem.restype = w.HWND
+u.SendMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+u.SendMessageW.restype = w.LPARAM
+u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+u.IsWindowEnabled.argtypes = [w.HWND]
+u.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
+u.EnumWindows.argtypes = [CB, w.LPARAM]
+u.EnumChildWindows.argtypes = [w.HWND, CB, w.LPARAM]
+u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, c.c_int]
+
+
+def wait(fn, timeout=90):
+    start = time.monotonic()
+    while time.monotonic() - start < timeout:
+        v = fn()
+        if v:
+            return v
+        time.sleep(0.08)
+    raise TimeoutError(fn)
+
+
+def windows(pid, parent=None):
+    result = []
+
+    @CB
+    def collect(h, _):
+        owner = w.DWORD()
+        u.GetWindowThreadProcessId(h, c.byref(owner))
+        if owner.value == pid:
+            label = c.create_unicode_buffer(128)
+            u.GetClassNameW(h, label, 128)
+            result.append((h, label.value))
+        return True
+
+    if parent:
+        u.EnumChildWindows(parent, collect, 0)
+    else:
+        u.EnumWindows(collect, 0)
+    return result
+
+
+def set_text(handle, text):
+    data = c.create_unicode_buffer(text)
+    assert u.SendMessageW(handle, 12, 0, c.addressof(data))
+
+
+def main(exe, out, port, intel):
+    assert not out.exists(), f"Output already exists: {out}"
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
+    env = dict(os.environ, PATH=os.path.join(os.environ["WINDIR"], "System32"))
+    with subprocess.Popen(
+        [exe] + (["--intel"] if intel else ["--cpu"]), startupinfo=startup, env=env
+    ) as proc:
+        try:
+            dialog = wait(
+                lambda: next(
+                    (h for h, k in windows(proc.pid) if k == "#32770" and u.GetDlgItem(h, 1001)),
+                    None,
+                )
+            )
+
+            def item(n):
+                return u.GetDlgItem(dialog, n)
+
+            def click(n):
+                u.PostMessageW(item(n), 0xF5, 0, 0)
+
+            def enabled(n):
+                return u.IsWindowEnabled(item(n))
+
+            wait(lambda: enabled(1002))
+            set_text(item(1008), str(port))
+            click(1007)
+            wait(lambda: not enabled(1008))
+            assert request(port, "GET", "/health")[0] == 200
+            # Keep a real long request running, observe API contention and cancel from the GUI.
+            set_text(item(1001), TEXTS[2] * 10)
+            click(1002)
+            wait(lambda: enabled(1003))
+            assert request(port, "POST", "/v1/audio/speech", payload(TEXTS[0]))[0] == 429
+            click(1003)
+            wait(lambda: enabled(1002))
+            set_text(item(1001), TEXTS[0])
+            click(1002)
+            wait(lambda: enabled(1005))
+            click(1005)
+            save = wait(
+                lambda: next(
+                    (
+                        h
+                        for h, k in windows(proc.pid)
+                        if h != dialog and k == "#32770" and u.GetDlgItem(h, 1)
+                    ),
+                    None,
+                )
+            )
+            fields = wait(
+                lambda: [
+                    h for h, k in windows(proc.pid, save) if k == "Edit" and u.IsWindowEnabled(h)
+                ]
+            )
+            assert fields, windows(proc.pid, save)
+            set_text(fields[-1], str(out.resolve()))
+            u.PostMessageW(save, 0x111, 1, u.GetDlgItem(save, 1))
+            wait(lambda: out.is_file() and out.stat().st_size > 44)
+            print("GUI export", measure(out.read_bytes()), flush=True)
+            click(1004)
+            with ThreadPoolExecutor(1) as pool:
+                future = pool.submit(request, port, "POST", "/v1/audio/speech", payload(TEXTS[1]))
+                assert future.result()[0] == 200
+            print(
+                "PASS GUI cancellation, shared engine, WAV export, playback command, concurrent API",
+                flush=True,
+            )
+            u.PostMessageW(dialog, 0x10, 0, 0)
+            assert proc.wait(timeout=20) == 0
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("exe", type=Path)
+    p.add_argument("--out", type=Path, default=ROOT / "artifacts/gui.wav")
+    p.add_argument("--port", type=int, default=19881)
+    p.add_argument("--intel", action="store_true")
+    a = p.parse_args()
+    main(a.exe.resolve(), a.out, a.port, a.intel)

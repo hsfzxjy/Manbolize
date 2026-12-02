@@ -25,6 +25,7 @@ struct Service::Impl {
     httplib::Server server;
     Speech& speech;
     int port = 0;
+    std::atomic_bool stopping{};
     std::thread thread;
     explicit Impl(Speech& s) : speech(s) {
         server.new_task_queue = []() { return new httplib::ThreadPool(4, 4, 8); };
@@ -94,7 +95,8 @@ struct Service::Impl {
                     throw Failure(400, "invalid_format", "Only wav is supported.");
                 if (auto* v = body.find("speed"); v && (!v->is_number() || v->as_double() != 1.0))
                     throw Failure(400, "invalid_speed", "Only speed 1.0 is supported.");
-                auto audio = speech.synth(text, q.is_connection_closed);
+                auto audio =
+                    speech.synth(text, [&] { return stopping.load() || q.is_connection_closed(); });
                 r.set_content(std::move(audio), "audio/wav");
             } catch (const Failure& e) {
                 error(r, e.status, e.code, e.what());
@@ -114,12 +116,14 @@ Service::~Service() { stop(); }
 bool Service::start(int port) {
     if (impl->thread.joinable()) return true;
     impl->port = port;
+    impl->stopping = false;
     if (!impl->server.bind_to_port("127.0.0.1", port)) return false;
     impl->thread = std::thread([this] { impl->server.listen_after_bind(); });
     impl->server.wait_until_ready();
     return impl->server.is_running();
 }
 void Service::stop() {
+    impl->stopping = true;
     impl->server.stop();
     if (impl->thread.joinable()) impl->thread.join();
 }

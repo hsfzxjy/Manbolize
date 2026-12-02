@@ -16,17 +16,38 @@ DLLS = [
     "tbb12.dll",
     "openvino_intel_gpu_plugin.dll",
     "openvino_intel_npu_plugin.dll",
-    "openvino_intel_npu_compiler_loader.dll",
-    "openvino_intel_npu_compiler.dll",
-    "openvino_intel_npu_vm_runtime.dll",
 ]
 
 
-def stage(dest, voice):
+def stage(dest, voice, encoder=None):
     dest.mkdir(parents=True, exist_ok=False)
     notices = dest / "licenses"
     notices.mkdir()
     shutil.copytree(voice, dest / "voice")
+    manifest = dest / "voice/manifest.json"
+    spec = json.loads(manifest.read_text(encoding="utf-8"))
+    for role, file in [
+        ("english_cmu_dict", "cmudict.bin"),
+        ("english_pos_tagger", "pos_tagger.bin"),
+        ("english_g2p_model", "english_g2p.bin"),
+    ]:
+        target = dest / "voice/models" / file
+        shutil.copy2(ROOT / ".cache/genie/third_party/english" / file, target)
+        spec["models"].append(
+            dict(
+                role=role,
+                file="models/" + file,
+                sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
+            )
+        )
+    if encoder:
+        target = dest / "voice/models/roberta.onnx"
+        shutil.copy2(encoder, target)
+        with target.open("rb") as stream:
+            next(x for x in spec["models"] if x["role"] == "roberta")["sha256"] = (
+                hashlib.file_digest(stream, "sha256").hexdigest()
+            )
+    manifest.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
     shutil.copy2(ROOT / "build/Release/EasyManbo.exe", dest)
     shutil.copy2(ROOT / ".cache/ort/runtimes/win-x64/native/onnxruntime.dll", dest)
     libs = Path(openvino.__file__).parent / "libs"
@@ -47,6 +68,8 @@ def stage(dest, voice):
     ]:
         shutil.copy2(crt / name, dest)
     for path, name in [
+        (".cache/genie/third_party/english/LICENSE", "English-G2P-LICENSE.txt"),
+        (".cache/reference/LICENSE", "GPT-SoVITS-MIT.txt"),
         (".cache/genie/LICENSE", "genie-MIT.txt"),
         (".cache/genie/NOTICE", "genie-NOTICE.txt"),
         (".cache/ort/LICENSE", "onnxruntime-LICENSE.txt"),
@@ -79,7 +102,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--name", default="EasyManbo")
     p.add_argument("--voice", type=Path, default=ROOT / "artifacts/formant")
+    p.add_argument("--encoder", type=Path, help="Experimental replacement RoBERTa ONNX")
     args = p.parse_args()
     if Path(args.name).name != args.name or args.name in (".", ".."):
         p.error("Specify a new directory name under dist/")
-    stage(ROOT / "dist" / args.name, args.voice)
+    stage(ROOT / "dist" / args.name, args.voice, args.encoder)

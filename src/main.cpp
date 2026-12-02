@@ -2,11 +2,10 @@
 
 #include <commctrl.h>
 #include <commdlg.h>
-#include <mmsystem.h>
-#include <shellapi.h>
-
 #include <filesystem>
 #include <fstream>
+#include <mmsystem.h>
+#include <shellapi.h>
 #include <thread>
 
 #include "resource.h"
@@ -20,7 +19,7 @@ struct Window {
     Service service{speech};
     std::thread loading, worker;
     std::atomic_bool cancel{};
-    bool intel = false, closing = false;
+    bool intel = true, closing = false;
     std::string wav, result, error;
 };
 std::wstring value(HWND h, int id) {
@@ -80,7 +79,7 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         switch (LOWORD(wp)) {
             case ID_GENERATE: {
                 if (!w->speech.ready || w->worker.joinable()) break;
-                auto text = utf8(value(h, ID_TEXT));
+                auto text = value(h, ID_TEXT);
                 w->cancel = false;
                 w->error.clear();
                 w->result.clear();
@@ -89,7 +88,7 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 status(h, L"正在生成语音…");
                 w->worker = std::thread([w, h, text] {
                     try {
-                        w->result = w->speech.synth(text, [w] { return w->cancel.load(); });
+                        w->result = w->speech.synth(utf8(text), [w] { return w->cancel.load(); });
                     } catch (const std::exception& e) {
                         w->error = e.what();
                     }
@@ -176,6 +175,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
             std::wstring a = argv[i];
             if (a == L"--intel")
                 w.intel = true;
+            else if (a == L"--cpu")
+                w.intel = false;
             else if (a == L"--serve")
                 serve = true;
             else if (a == L"--port" && i + 1 < argc)
@@ -213,4 +214,3 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
         return 1;
     }
 }
-

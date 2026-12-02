@@ -39,7 +39,13 @@ class IntelSession final : public ModelSession {
             for (size_t i = 0; i < model->inputs().size(); ++i) shapes[i] = {1, 64};
             model->reshape(shapes);
         }
-        compiled_ = core().compile_model(model, bert_ ? "NPU" : "GPU");
+        compiled_ =
+            bert_ ? core().compile_model(model, "NPU")
+                  : core().compile_model(model, "GPU", ov::hint::inference_precision(ov::element::f32));
+        const auto actual = compiled_.get_property(ov::execution_devices);
+        const std::string expected = bert_ ? "NPU" : "GPU";
+        if (actual.size() != 1 || !actual.front().starts_with(expected))
+            throw std::runtime_error("Unexpected execution device for " + expected);
         for (auto p : compiled_.inputs())
             in_.push_back({p.get_any_name(), kind(p.get_element_type()), {}});
         for (auto p : compiled_.outputs())
@@ -50,6 +56,10 @@ class IntelSession final : public ModelSession {
     const std::string& model_path() const override { return path_; }
     std::vector<Tensor> run(const TensorFeed& feed) override {
         size_t length = bert_ ? feed.front().second.ints().size() : 0;
+        if (length > 64) {
+            std::lock_guard g(devices_.mutex);
+            devices_.fallback = "RoBERTa exceeded the 64-token bucket. CPU handled the segment.";
+        }
         if (disabled_ || length > 64) return fallback(feed);
         try {
             auto req = compiled_.create_infer_request();

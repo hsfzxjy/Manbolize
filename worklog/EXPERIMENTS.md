@@ -21,3 +21,15 @@ PASS independent CPU CLI generated artifacts/appcpu.wav. PASS launch from dist/�
 ## E04 — Exact fixed conditioning
 
 cmake --build build --config Release --target FreezeVoice then .venv/Scripts/python tools/fix_voice.py. The exact resampled and padded native reference is passed through the pinned CPU HuBERT. Output 1×768×267. Fixed graph returns the identical 205,056 float32 values on the same waveform. Graph 820,415 bytes replaces graph plus weights of 188,979,373 bytes. Source baseline preserved. Modified reference audio requires regeneration.
+
+## E05 — Physical stage gates
+
+Default Intel GPU precision changed discrete prompt tokens against the CPU session. Requesting explicit FP32 for the semantic encoder restored exact tokens on three Mandarin utterances. StageGate on artifacts/formant-fixed compared the same inputs in both sessions. Continuous relative L2 was about 2.05e-7 for the GPU encoder and 0.0017–0.00193 for NPU text features. Four NPU and three GPU executions include one NPU reference pass. See artifacts/stage-gate-f32.log. Build target StageGate with the distribution DLL directory on PATH.
+
+## E06 — Fixed portable acceptance
+
+Run .venv/Scripts/python tools/run_candidate.py dist/EasyManbo-Fixed artifacts/fixed-accept and repeat on dist/EasyManbo-W8 with a fresh output folder. Both passed four GETs, thirteen HTTP error cases, shared-engine contention and synthesis of ordinary, numeric, mixed Latin and very short Chinese. Each exercised 9 NPU and 7 GPU inference calls, zero fallback. System32-only PATH. Fresh process readiness fixed/W8 30.74/24.07 seconds and peak working set 4,119,150,592/2,721,931,264 bytes. Conservative warm RTF 1.24, 0.96, 0.91, one measurement per phrase. No changes inside installed tree. Driver-managed cache delta unknown. tools/check_gui.py dist/EasyManbo-Fixed/EasyManbo.exe --out artifacts/gui-cpu.wav passed generation, cancellation, WAV export via native dialog, playback command and simultaneous HTTP. Audible playback and human review pending.
+
+## E07 — Weight compression
+
+tools/quantize_bert.py produced 300,464,232 bytes vs 598,973,843 for the baseline text encoder. Four disjoint holdouts met the frozen .025 relative L2 and .999 cosine gates. tools/quantize_int4.py produced 169,393,740 bytes but relative L2 was .124–.150. Reject INT4. Hashes and per-text scores in artifacts/quant/*.json. Complete staged fixed/W8 bytes 955,079,041/656,569,430 before final notice refresh. Both had seven raw ASR edits in 38 characters across three sentences (four edits reflect Chinese/Arabic numeral formatting). Use tools/asr.py on recorded WAV folders. Separate W8 candidate until human A/B. The generated sequence is stochastic.

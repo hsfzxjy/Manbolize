@@ -1,0 +1,45 @@
+Unicode true
+RequestExecutionLevel user
+SetCompressor /FINAL zlib
+!include "MUI2.nsh"
+!include "LogicLib.nsh"
+Name "EasyManbo 本地语音（预览版）"
+OutFile "${OUTPUT}"
+InstallDir "$LOCALAPPDATA\EasyManbo\Preview"
+ShowInstDetails nevershow
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\EasyManbo.exe"
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "English"
+
+Section
+    ; Install into an empty directory. Preserve previous versions and user exports.
+    FindFirst $0 $1 "$INSTDIR\*"
+    scan:
+        StrCmp $1 "" empty
+        StrCmp $1 "." next
+        StrCmp $1 ".." next
+        FindClose $0
+        MessageBox MB_ICONSTOP|MB_OK "请选择一个空目录，原有文件将保留。 / Choose an empty installation directory." /SD IDOK
+        SetErrorLevel 2
+        Abort
+    next:
+        FindNext $0 $1
+        Goto scan
+    empty:
+        FindClose $0
+    SetOutPath "$INSTDIR"
+    File /r "${PACKAGE}\*"
+    WriteUninstaller "$INSTDIR\Uninstall.exe"
+SectionEnd
+
+Section "Uninstall"
+    !include "${OWNED}"
+    Delete "$INSTDIR\Uninstall.exe"
+    RMDir "$INSTDIR"
+SectionEnd
