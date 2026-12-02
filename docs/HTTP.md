@@ -1,38 +1,23 @@
-# Minimal local HTTP contract (v1)
+# Local speech API v1
 
-Aim for compatibility with the core OpenAI Speech API request shape, not full OpenAI API compatibility. Document and test any divergence. GUI and service share the same engine and bounded scheduling path. Default address: `127.0.0.1:9880` (configurable, loopback only). No network service exposure by default. Service runs only while the app is active unless owner explicitly approves another mode.
+Enable **本地 HTTP 服务** in the desktop app. It binds only to `127.0.0.1`; the default port is `9880`. One active synthesis slot is shared by the GUI and HTTP. Closing the app also stops the listener. For a headless local session start `EasyManbo.exe --serve --port 9880`. Use `--cpu` to force CPU inference.
 
-## Synthesis
+## Synthesize a WAV in PowerShell
 
-`POST /v1/audio/speech`, JSON UTF-8:
-
-```json
-{
-  "model": "gpt-sovits",
-  "voice": "mambo",
-  "input": "你好，欢迎收看今天的视频。",
-  "response_format": "wav",
-  "speed": 1.0
-}
+```powershell
+$body = @{model="gpt-sovits"; voice="formant"; input="重庆的银行今天几点开门？"} | ConvertTo-Json
+Invoke-WebRequest -Uri "http://127.0.0.1:9880/v1/audio/speech" -Method Post -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body)) -OutFile "output.wav"
 ```
 
-`model`, `voice`, `input` required; `response_format` defaults to `wav`; `speed` defaults to 1.0. Document supported voice IDs, formats, speed range and length limits. If speed is not yet correctly supported, accept 1.0 only and return an explicit error for other values. Return `200` with `Content-Type: audio/wav` and WAV bytes, or `audio/mpeg` if MP3 is implemented. Do not advertise streaming unless genuine incremental playback semantics and disconnect behavior are tested. The buffered response is sufficient for v1.
+`POST /v1/audio/speech` requires UTF-8 JSON with string fields `model`, `voice` and `input`. The preview ships the `gpt-sovits` model and the `formant` synthetic test profile. An unknown voice, including `mambo`, returns 404. Optional fields are `response_format` (only `wav`) and `speed` (only numeric `1.0`). A successful response is a buffered mono PCM16 WAV at 32 kHz with content type `audio/wav`.
 
-Additional endpoints:
+| Method and path | Result |
+| --- | --- |
+| GET /health | 200 when ready, otherwise 503 |
+| GET /v1/models | OpenAI-style list with model IDs |
+| GET /v1/voices | Installed voice ID, display label and availability |
+| GET /devices | OpenVINO device inventory, completed RoBERTa NPU and semantic-encoder GPU call counters, CPU-only request count and last recorded fallback reason |
 
-- `GET /health`: readiness (200 ready / 503 not ready), meaningful status but no sensitive details.
-- `GET /v1/models`: minimal OpenAI-style model list (`object: list`, `data` entries with model ID).
-- `GET /v1/voices`: custom endpoint listing installed voice IDs and display labels, availability.
-- `GET /devices`: custom endpoint reporting available hardware and selected/actual execution route, with fallback reasons if known. Do not claim an execution device before verified.
+Device counts can include the initial reference pass. To verify heterogeneous inference, record the counts immediately before and after one ordinary request. The semantic decoder and acoustic synthesis execute on CPU in either mode.
 
-## Behavior
-
-Return JSON errors with `error.message`, `error.type`, `error.code` and appropriate HTTP status, including invalid input (400), unknown model or voice (404), unsupported media (415), request too large (413), busy (429), unready (503) and internal failure (500). Bound body size before allocation, input length, active generation count, queue depth and execution time; select reasonable limits and document them. No arbitrary file paths, unsafe remote model URLs, pickle loading, arbitrary shell commands or remote inference. Reject unsafe Host/Origin combinations; no permissive CORS. Optional local token support only if it does not complicate initial use; do not require a fake cloud key. GUI must remain responsive during HTTP requests. Cancellation/disconnection must release resources promptly when feasible.
-
-## Acceptance example (after actual implementation)
-
-```sh
-curl -f http://127.0.0.1:9880/v1/audio/speech -H 'Content-Type: application/json' -d '{"model":"gpt-sovits","voice":"mambo","input":"你好，曼波。","response_format":"wav"}' -o output.wav
-```
-
-Provide a working Windows-friendly PowerShell example and optional OpenAI SDK example after testing against the chosen implementation. Test HTTP status, valid audio, UTF-8, error cases, bounded contention and service binding from an independent process. Keep the public contract small.
+Requests are limited to 8,192 bytes, 500 UTF-16 code units of text, one active generation and a cooperative 180-second deadline. Contention returns 429 immediately. Requests with an unsafe Host or Origin are rejected. Errors have a JSON `error` object with `message`, `type` and `code`. Other statuses include 400 for malformed or unsupported fields, 404 for an unknown model or voice, 408 for cancellation, 413 for size limits, 415 for unsupported content type, 503 while unavailable and 500 on inference failure. `tools/check_http.py` exercises the API from an independent process.

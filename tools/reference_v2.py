@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 
@@ -26,6 +27,7 @@ os.environ.update(
     TMP=str(CACHE / "tmp"),
 )
 sys.path.insert(0, str(SOURCE / "GPT_SoVITS"))
+tempfile.tempdir = str(CACHE / "tmp")
 
 
 def official_text():
@@ -128,6 +130,9 @@ def run(native_front):
         prompt = vits.extract_latent(ssl)[0, 0][None]
         np.save(out / "ssl.npy", ssl.numpy())
         np.save(out / "prompt.npy", prompt.numpy())
+        mask = torch.ones_like(spec[:, :1])
+        np.save(out / "style.npy", vits.ref_enc(spec[:, :704] * mask, mask).numpy())
+        np.save(out / "ref_audio.npy", np.frombuffer(pcm, dtype="<f4").reshape(1, -1))
         native_codes = torch.from_numpy(tensor(3, "prompts"))
         print(
             "Upstream/native conditioning shape",
@@ -138,6 +143,8 @@ def run(native_front):
         features = None if native_front else official_text()
         if features:
             refids, refbert, _ = features(REF.with_suffix(".txt").read_text(encoding="utf-8"))
+            np.save(out / "ref_seq.npy", refids.numpy())
+            np.save(out / "ref_bert.npy", refbert.numpy())
         rows = []
         for i, text in enumerate(TEXTS):
             torch.manual_seed(731 + i)
@@ -176,7 +183,19 @@ def run(native_front):
                 early_stop_num=50 * s1["config"]["data"]["max_sec"],
             )
             t2 = time.perf_counter()
-            audio = vits.decode(pred[:, -count:][:, None], ids, [spec], speed=1.0)[0, 0].numpy()
+            semantic = pred[:, -count:][:, None]
+            np.save(out / f"semantic-{i}.npy", semantic.numpy())
+
+            # Preserve the deterministic mean and log scale before VITS samples latent noise.
+            def record_prior(module, args, outputs):
+                for label, value in zip(("mean", "logscale"), outputs[1:3]):
+                    np.save(out / f"{label}-{i}.npy", value.numpy())
+
+            hook = vits.enc_p.register_forward_hook(record_prior)
+            try:
+                audio = vits.decode(semantic, ids, [spec], speed=1.0)[0, 0].numpy()
+            finally:
+                hook.remove()
             audio = audio / max(1.0, float(np.max(np.abs(audio))))
             path = out / f"{i}.wav"
             wavfile.write(path, sr, (np.concatenate([audio, silence]) * 32767).astype(np.int16))
