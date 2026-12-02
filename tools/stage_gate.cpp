@@ -2,6 +2,7 @@
 // Compare real stage feeds inside a complete native request.
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 
 #include "speech.hpp"
@@ -9,16 +10,35 @@ namespace {
 using namespace genie;
 class Paired final : public ModelSession {
     std::unique_ptr<ModelSession> accel_, ref_;
+    std::filesystem::path captures_;
+    int index_ = 0;
 
    public:
-    Paired(std::unique_ptr<ModelSession> a, std::unique_ptr<ModelSession> r)
-        : accel_(std::move(a)), ref_(std::move(r)) {}
+    Paired(std::unique_ptr<ModelSession> a, std::unique_ptr<ModelSession> r,
+           std::filesystem::path captures)
+        : accel_(std::move(a)), ref_(std::move(r)), captures_(std::move(captures)) {}
     const std::vector<TensorSpec>& inputs() const override { return ref_->inputs(); }
     const std::vector<TensorSpec>& outputs() const override { return ref_->outputs(); }
     const std::string& model_path() const override { return ref_->model_path(); }
     std::vector<Tensor> run(const TensorFeed& feed) override {
         auto candidate = accel_->run(feed);
         auto reference = ref_->run(feed);
+        if (!captures_.empty()) {
+            auto dir = captures_ / std::to_string(index_++);
+            if (!std::filesystem::create_directories(dir))
+                throw std::runtime_error("Choose a fresh capture directory");
+            auto save = [&](const std::string& name, const Tensor& tensor) {
+                std::ofstream file(dir / (name + ".bin"), std::ios::binary);
+                file.exceptions(std::ios::badbit | std::ios::failbit);
+                auto bytes = tensor.bytes();
+                file.write(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+                std::ofstream dims(dir / (name + ".shape"));
+                dims.exceptions(std::ios::badbit | std::ios::failbit);
+                for (auto n : tensor.shape()) dims << n << ' ';
+            };
+            for (const auto& [name, tensor] : feed) save(name, tensor);
+            for (size_t i = 0; i < reference.size(); ++i) save(outputs()[i].name, reference[i]);
+        }
         if (candidate.size() != reference.size()) throw std::runtime_error("Output count mismatch");
         for (size_t i = 0; i < candidate.size(); ++i) {
             auto& a = candidate[i];
@@ -45,11 +65,12 @@ class Paired final : public ModelSession {
 };
 }  // namespace
 int main(int argc, char** argv) {
-    if (argc != 2) return 2;
+    if (argc != 2 && argc != 3) return 2;
     try {
         Devices d;
         genie::SessionConfig config;
         config.intra_op_threads = 4;
+        config.enable_io_binding = false;
         genie::Engine engine(
             argv[1],
             [&](const std::string& p,
@@ -57,19 +78,21 @@ int main(int argc, char** argv) {
                 auto name = std::filesystem::path(p).filename();
                 auto ref = genie::create_session(p, c);
                 if (name == "roberta.onnx" || name == "t2s_encoder_fp32.onnx") {
-                    return std::make_unique<Paired>(intel_session(p, c, d), std::move(ref));
+                    auto captures = argc == 3 && name == "t2s_encoder_fp32.onnx" ? argv[2] : "";
+                    return std::make_unique<Paired>(intel_session(p, c, d), std::move(ref), captures);
                 }
                 return ref;
             },
             config);
-        for (const char* text :
-             {"重庆的银行今天几点开门？", "好！", "十二月二日下午三点，行李已经送到车站了。"}) {
+        for (const char* text : {"窗边的雨停了。", "四月六日，他们一起出发。", "这本书有二十三页。",
+                                 "重庆的银行今天几点开门？", "清晨，河边的雾散了。",
+                                 "请在十二月二日下午三点，到车站的东门等我。"}) {
             auto result = engine.synthesize(text);
             std::cout << result.semantic_tokens.size() << " tokens, " << result.audio.duration_seconds()
                       << " seconds\n";
         }
         std::cout << "NPU " << d.npu_runs << " GPU " << d.gpu_runs << " fallback " << d.fallback << "\n";
-        return d.npu_runs >= 3 && d.gpu_runs >= 3 && d.fallback.empty() ? 0 : 1;
+        return d.npu_runs >= 7 && d.gpu_runs >= 6 && d.fallback.empty() ? 0 : 1;
     } catch (const std::exception& e) {
         std::cerr << e.what() << "\n";
         return 1;

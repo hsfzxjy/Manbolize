@@ -1,16 +1,24 @@
-# Intel AI PC TTS — Astra startup kit
+# EasyManbo · Windows 本地语音
 
-这是一个供 Astra/Codex 自主开发的启动仓库，**不是已经实现的 TTS 软件**。项目暂用 Intel AI PC TTS 作为描述性名称；正式名称可由执行模型选择一个中性名称，不使用 Intel 官方产品标识。
+EasyManbo 在本机将中文朗读为 32 kHz 单声道 WAV。预览版使用 GPT-SoVITS v2 通用权重和本项目生成的合成参考音色。曼波角色模型及录音的使用、转换和再分发授权尚待核实，预览版只提供测试音色。
 
-## 启动
+## 开始使用
 
-1. 将本目录解压到一个新的本地项目目录，最好位于具有目标 Intel Core Ultra GPU/NPU 的 Windows 机器上。
-2. 在该目录打开 Codex / Astra，允许其读取项目、执行本地构建和测试以及获取合法公开的依赖。按正常权限流程处理需要确认的操作；不需要预先安装整套 Python AI 环境。
-3. 将 `LAUNCH.md` 中的启动指令发送给 Astra。使用可用的最高推理档位，由它自主推进，不必把每个 milestone 单独发送。
-4. 若遇到限额、compact 或 session 中断，恢复时发送：`Continue from AGENTS.md and worklog/STATE.md. Verify the current checkout and resume the next highest-priority work item. Do not repeat completed experiments without a reason.`
+1. 在 `dist` 中双击 `EasyManbo-Preview-Setup.exe`，选择空目录，完成后打开应用。便携版可解压 `EasyManbo-Preview.zip`，双击其中的 `EasyManbo.exe`。两者均包含运行库和模型，可离线使用。
+2. 等待状态栏显示就绪，输入文字，点击“生成”。点击“播放”试听，或“保存 WAV”导出。生成期间可以取消。
+3. 如需给其他本地软件调用，勾选“本地 HTTP 服务”。默认端口 9880，退出应用即关闭服务。GUI 和 HTTP 共用一个模型实例。见 [HTTP 接口](docs/HTTP.md)。
+4. 卸载时运行安装目录里的 `Uninstall.exe`。升级可装入新的空目录。卸载测试中，用户导出的 WAV 得以保留。
 
-`AGENTS.md` 是长期执行约束；`docs/MISSION.md` 是产品契约；`docs/ROADMAP.md` 给出开发路线及验收条件；`docs/BENCHMARK.md` 给出优化与量化方法；`docs/HTTP.md` 给出最小 API 契约；`worklog/` 是可恢复的工作记忆。启动后执行模型应按实际情况补充或修订技术决策，不要把候选路线误当成已经验证的结果。
+已测环境为 Windows 11 x64、Core Ultra 5 125H、Intel Arc 集显和 AI Boost NPU。文本编码在 NPU 上运行，语义编码在 GPU 上运行，自回归解码和波形生成在 CPU 上运行。首次载入约需半分钟。需要排查设备问题时可使用 `EasyManbo.exe --cpu`。终端用户无需安装 Python、PyTorch、CUDA 或开发工具。
 
-本包不包含模型权重、音色样本、二进制程序或第三方依赖。硬件、模型版本、许可、性能与体积均待验证。若没有实际 GPU/NPU，允许在 CPU 上建立产品闭环，但不得标记异构验收通过。
+## 文件与质量
 
-限额恢复后可能需要手动发出 Continue；启动包不能改变平台限额或保证持续运行 30 小时。
+| 版本 | 下载字节 | 用途 |
+| --- | ---: | --- |
+| Preview 安装程序 | 815,452,144 | 已测试安装、生成、导出及卸载。安装含卸载器共 955,138,381 字节 |
+| Preview 便携 ZIP | 817,491,079 | 与安装版逐个校验 48 个文件 |
+| Preview-W8 便携 ZIP | 536,547,003 | 实验版本，文本编码器权重压缩。解压后 656,571,733 字节 |
+
+保守版和 W8 在三条中文测试句上均生成有效音频，真实设备计数器有增长。W8 达到文本特征误差门槛。人工听感、角色相似度和全新 Windows 系统验证仍待完成。原始权重、工作区缓存和开发用转录模型均不随发行包分发。
+
+[开发和复现](docs/BUILD.md) · [实验结果](worklog/EXPERIMENTS.md) · [授权和来源](worklog/DECISIONS.md) · [开发状态](worklog/STATE.md)
