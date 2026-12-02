@@ -1,0 +1,29 @@
+# Build and local artifacts
+/build*/
+/out/
+/dist/
+/.cache/
+/.vs/
+/.venv/
+__pycache__/
+*.pyc
+*.user
+*.pdb
+*.log
+# Large model artifacts and generated audio (keep manifests/scripts in Git)
+/models/local/
+/artifacts/
+*.onnx
+*.onnx.data
+*.safetensors
+*.ckpt
+*.pth
+*.pt
+*.gguf
+*.npz
+*.wav
+*.mp3
+# Credentials / local config
+.env
+.env.*
+!.env.example
