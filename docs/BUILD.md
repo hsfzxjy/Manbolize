@@ -64,6 +64,19 @@ The per-user installer and portable ZIP use the same verified staged inventory. 
 
 ## Compression and quality
 
+To reproduce the Mambo weight-only encoder comparison without preparing the separate formant voice, use the following commands in the development environment. Each test-only seed writes a fresh local stage and resets all random sessions before every phrase.
+
+```powershell
+& $py tools/quantize_bert.py --source artifacts/mambo-reference-voice/models/roberta.onnx --out artifacts/mambo-work/roberta-w8.onnx
+& $py tools/stage.py --name EasyManbo-Mambo-W8 --voice artifacts/mambo-reference-voice --encoder artifacts/mambo-work/roberta-w8.onnx
+& $py tools/seeded_speech.py dist/EasyManbo-Mambo artifacts/paired-base --repeat-first
+& $py tools/seeded_speech.py dist/EasyManbo-Mambo-W8 artifacts/paired-w8
+& $py tools/seeded_speech.py dist/EasyManbo-Mambo artifacts/long-base --seeds 4177 --holdout
+& $py tools/seeded_speech.py dist/EasyManbo-Mambo-W8 artifacts/long-w8 --seeds 4177 --holdout
+```
+
+Compare the WAV SHA-256 values in each seed's `report.json`. Ten of eleven Mambo pairs were identical. The long passage differed and had more ASR edits with W8. The main installer uses the conservative text encoder. The following experiments use the historical formant baseline.
+
 ```powershell
 & $py tools/quantize_bert.py
 & $py tools/quantize_int4.py
@@ -92,4 +105,4 @@ Transfer only the setup executable to a fresh Windows 11 x64 standard-user syste
 
 A prepared pack contains `files.json`, `voice/manifest.json`, graph and weight files, the matching fixed reference WAV/transcript and notices. Supported profile IDs are `formant` and `mambo`, model family GPT-SoVITS v2. The Mambo producer must verify the actor or rightsholder's grant for the recording and the checkpoint and include that record under `voice/RIGHTS.txt` before assembling the inventory. SHA-256 checks verify bytes. They do not establish permission. A change to the reference requires regenerating its derived codes, features and acoustic style.
 
-To export an existing reviewed, staged pack without application binaries, run `python tools/export_voice.py dist/EasyManbo artifacts/voice-only`. In the application turn off HTTP, choose **更换音色…** and open the pack's `files.json`. Alternatively run `EasyManbo.exe --profile D:\path\to\files.json`. Selection applies to the current session. Opening the installed application's own `files.json` restores its default voice. Only the data directory is used from the chosen pack. Raw training checkpoints need offline conversion before this step.
+To export the staged Mambo profile without application binaries, run `python tools/export_voice.py dist/EasyManbo-Mambo artifacts/voice-only`. In the application turn off HTTP, choose **更换音色…** and open the pack's `files.json`. Alternatively run `EasyManbo.exe --profile D:\path\to\files.json`. Selection applies to the current session. Opening the installed application's own `files.json` restores its default voice. Only the data directory is used from the chosen pack. Raw training checkpoints need offline conversion before this step.

@@ -8,9 +8,9 @@ This is a work queue, not a waterfall. Keep one usable path alive. Every milesto
 | --- | --- |
 | M00–M03 | The owner authorized the public Mambo checkpoints and recording for this project. MamboTTS v1.2.1 now runs through both Win32 and HTTP with pinned assets, independent upstream comparisons and hardware evidence (E16). |
 | M01, M04–M05 | Independently ran the 20240821v2 reference. Corrected positional indices, input punctuation and fixed conditioning after comparisons on real Mandarin. Keep NPU RoBERTa, explicit FP32 GPU semantic encoding, CPU AR/VITS. CPU and both single-accelerator fallback paths passed. |
-| M06–M07 | Folded the reference prompt and acoustic style, measured complete packages. Preserve conservative weights for the installer. The smaller group-32 AR and W8 text encoder remain optional for listening review. Full encoder activation PTQ, per-row AR INT8 and all-layer text INT4 failed stage gates. |
+| M06–M07 | Folded the reference prompt and acoustic style. The corrected Mambo W8 text encoder produced identical audio in ten of eleven matched tests. The multi-segment passage changed and ASR edits increased, so the installer retains the conservative weights. Earlier formant activation PTQ, per-row AR INT8 and all-layer text INT4 failed stage gates. |
 | M08–M09 | Portable, non-elevated installer, GUI export, loopback API, installer/uninstaller and recovery from a missing device plugin verified on the host. Clean-machine and subjective voice acceptance remain open. |
-| M10 | Mambo is the packaged default. The separate prepared fixed v2 pack picker remains available. E16–E17 record the Mambo speaker and transcription comparisons, native UI and shared rate controls. Human listening remains open. |
+| M10 | Mambo is the packaged default. Switching to a prepared fallback pack preserves draft and speed. E21–E24 record corrected semantic sampling and native token boundaries, controlled cross-encoder quality tests, and physical execution. Human listening remains open. |
 
 Current artifacts, exact experiments and external gates are recorded in [STATE](../worklog/STATE.md) and [EXPERIMENTS](../worklog/EXPERIMENTS.md).
 

@@ -1,5 +1,6 @@
 """Measure an isolated per-channel INT8 weight-only Chinese encoder candidate."""
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -20,8 +21,8 @@ HOLDOUT = [
 ]
 
 
-def compress():
-    model = onnx.load(BASE)
+def compress(base=BASE, out=OUT):
+    model = onnx.load(base)
     nodes = []
     for w in list(model.graph.initializer):
         if w.data_type != T.FLOAT16 or len(w.dims) != 2 or np.prod(w.dims) < 200000:
@@ -44,18 +45,18 @@ def compress():
     original = list(model.graph.node)
     del model.graph.node[:]
     model.graph.node.extend(nodes + original)
-    OUT.parent.mkdir(exist_ok=True)
-    onnx.save(model, OUT)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    onnx.save(model, out)
 
 
-def assess(candidate):
+def assess(candidate, base=BASE):
     opts = ort.SessionOptions()
     opts.intra_op_num_threads = 4
     a, b = [
         ort.InferenceSession(str(p), opts, providers=["CPUExecutionProvider"])
-        for p in (BASE, candidate)
+        for p in (base, candidate)
     ]
-    vocab = (BASE.parent / "vocab.txt").read_text(encoding="utf-8").splitlines()
+    vocab = (base.parent / "vocab.txt").read_text(encoding="utf-8").splitlines()
     rows = []
     for text in HOLDOUT:
         ids = np.array([[101, *(vocab.index(c) for c in text), 102]], dtype=np.int64)
@@ -84,8 +85,14 @@ def assess(candidate):
     candidate.with_suffix(".json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    return result
 
 
 if __name__ == "__main__":
-    compress()
-    assess(OUT)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", type=Path, default=BASE)
+    parser.add_argument("--out", type=Path, default=OUT)
+    args = parser.parse_args()
+    compress(args.source, args.out)
+    if not assess(args.out, args.source)["stage_pass"]:
+        raise SystemExit("Encoder holdout failed")
