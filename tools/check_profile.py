@@ -2,9 +2,11 @@
 
 import argparse
 import ctypes as c
+import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 
 from check_gui import u, wait, windows, set_text
 from check_http import request, measure, ROOT
@@ -26,6 +28,9 @@ def test(exe, index):
         wait(lambda: u.IsWindowEnabled(u.GetDlgItem(dialog, 1010)))
         draft = "重庆的银行今天几点开门？"
         set_text(u.GetDlgItem(dialog, 1001), draft)
+        rate = u.GetDlgItem(dialog, 1012)
+        assert u.SendMessageW(rate, 0x14E, 3, 0) == 3
+        u.SendMessageW(dialog, 0x111, 1012 | (1 << 16), rate)
         u.PostMessageW(u.GetDlgItem(dialog, 1010), 0xF5, 0, 0)
         picker = wait(
             lambda: next(
@@ -62,22 +67,25 @@ def test(exe, index):
         value = c.create_unicode_buffer(120)
         u.SendMessageW(u.GetDlgItem(new, 1001), 13, 120, c.addressof(value))
         assert value.value == draft
+        assert u.SendMessageW(u.GetDlgItem(new, 1012), 0x147, 0, 0) == 3
+        assert read(u.GetDlgItem(new, 1013)) == f"{len(draft)} / 500"
         set_text(u.GetDlgItem(new, 1008), "19886")
         u.PostMessageW(u.GetDlgItem(new, 1007), 0xF5, 0, 0)
         wait(lambda: not u.IsWindowEnabled(u.GetDlgItem(new, 1008)))
         assert not u.IsWindowEnabled(u.GetDlgItem(new, 1010))
         # Exercise the same documented PowerShell call used by a Windows client.
-        output = ROOT / "artifacts/profile-api.wav"
+        output = Path(tempfile.mkdtemp(prefix="profile-check-", dir=ROOT / "artifacts")) / "api.wav"
+        voice = json.loads((index.parent / "voice/manifest.json").read_bytes())["name"]
         script = """$ErrorActionPreference='Stop'
-$body=@{model='gpt-sovits';voice='formant';input='重庆的银行今天几点开门？'} | ConvertTo-Json
+$body=@{model='gpt-sovits';voice=$env:PROFILE_TEST_VOICE;input='重庆的银行今天几点开门？';speed=1.1} | ConvertTo-Json
 Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:19886/v1/audio/speech' -Method Post -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -OutFile $env:PROFILE_TEST_WAV"""
         subprocess.run(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-            env=dict(os.environ, PROFILE_TEST_WAV=str(output)),
+            env=dict(os.environ, PROFILE_TEST_WAV=str(output), PROFILE_TEST_VOICE=voice),
             check=True,
             timeout=120,
         )
-        assert request(19886, "GET", "/v1/voices")[0] == 200
+        assert json.loads(request(19886, "GET", "/v1/voices")[2])["voices"][0]["id"] == voice
         print(
             "PASS same-process profile switch, preserved draft, PowerShell WAV",
             measure(output.read_bytes()),

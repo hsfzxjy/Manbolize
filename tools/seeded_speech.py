@@ -15,6 +15,14 @@ from check_http import TEXTS, measure, payload, request
 from run_candidate import server
 from semantic_sampler import DECODERS
 
+HOLDOUT = [
+    "音乐会结束以后，他沿着长街走回银行。",
+    "十月二十三日上午九点，列车从南京南站出发。",
+    "请打开 USB 接口旁边的蓝色按钮。",
+    "嗯，好。",
+    "山里的雨停了，屋檐上的水还在往下滴。她合上手里的书，走到窗边听了一会儿。远处传来一声汽笛，晚班车已经过桥了。",
+]
+
 
 def seeded_stage(source, dest, seed):
     graphs = [*DECODERS, "vits_fp32.onnx"]
@@ -47,7 +55,7 @@ def seeded_stage(source, dest, seed):
     return manifest["name"]
 
 
-def run(source, output, seeds, repeat_first):
+def run(source, output, seeds, repeat_first, texts):
     output.mkdir(parents=True, exist_ok=False)
     for seed in seeds:
         folder = output / str(seed)
@@ -56,7 +64,7 @@ def run(source, output, seeds, repeat_first):
             root = Path(scratch)
             voice = seeded_stage(source, root, seed)
             rows = []
-            for index, text in enumerate(TEXTS):
+            for index, text in enumerate(texts):
                 count = 2 if repeat_first and index == 0 and seed == seeds[0] else 1
                 for run_index in range(count):
                     # Reset all three random streams for this phrase by reloading the sessions.
@@ -97,5 +105,16 @@ if __name__ == "__main__":
     p.add_argument("out", type=Path)
     p.add_argument("--seeds", nargs="+", type=int, default=[731, 1949])
     p.add_argument("--repeat-first", action="store_true")
+    p.add_argument(
+        "--holdout",
+        action="store_true",
+        help="Use the separate mixed, polyphonic and long-text corpus.",
+    )
     args = p.parse_args()
-    run(args.stage.resolve(), args.out.resolve(), args.seeds, args.repeat_first)
+    run(
+        args.stage.resolve(),
+        args.out.resolve(),
+        args.seeds,
+        args.repeat_first,
+        HOLDOUT if args.holdout else TEXTS,
+    )
