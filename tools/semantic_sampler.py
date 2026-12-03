@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import onnx
 import onnxruntime as ort
-from onnx import TensorProto, helper
+from onnx import TensorProto, helper, numpy_helper
 
 DECODERS = ("t2s_first_stage_decoder_fp32.onnx", "t2s_stage_decoder_fp32.onnx")
 
@@ -70,7 +70,31 @@ def repair(model):
     return reports
 
 
-def build(source, dest):
+def reference_settings(graph, prefill):
+    producers = {output: n for n in graph.node for output in n.output}
+    (topk,) = [n for n in graph.node if n.op_type == "TopK"]
+    reshape = producers[topk.input[1]]
+    value = producers[reshape.input[0]]
+    assert reshape.op_type == "Reshape" and value.op_type == "Constant"
+    assert numpy_helper.to_array(value.attribute[0].t).item() == 15
+    value.attribute[0].t.CopyFrom(numpy_helper.from_array(np.array(5, np.int64)))
+    if prefill:
+        # infer_panel_naive drops the EOS class before sampling the first generated token.
+        (gather,) = [n for n in graph.node if n.op_type == "GatherElements"]
+        logits = gather.input[0]
+        consumers = [n for n in graph.node if logits in n.input]
+        assert sorted(n.op_type for n in consumers) == ["GatherElements", "ScatterElements"]
+        crop = "prefill_logits_without_eos"
+        start, end, axis = (crop + s for s in ("_start", "_end", "_axis"))
+        for n in consumers:
+            n.input[0] = crop
+        for name, index in ((start, 0), (end, -1), (axis, -1)):
+            graph.initializer.append(numpy_helper.from_array(np.array([index], np.int64), name))
+        i = next(i for i, n in enumerate(graph.node) if logits in n.output)
+        graph.node.insert(i + 1, helper.make_node("Slice", [logits, start, end, axis], [crop]))
+
+
+def build(source, dest, *, reference=False):
     dest.mkdir(parents=True, exist_ok=False)
     shutil.copytree(source, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns(*DECODERS))
     manifest = dest / "manifest.json"
@@ -80,6 +104,8 @@ def build(source, dest):
         path = dest / "models" / name
         model = onnx.load(source / "models" / name, load_external_data=False)
         report[name] = repair(model)
+        if reference:
+            reference_settings(model.graph, name == DECODERS[0])
         onnx.save(model, path)
         row = next(r for r in data["models"] if r["file"] == "models/" + name)
         row["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -91,5 +117,10 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("source", type=Path)
     p.add_argument("dest", type=Path)
+    p.add_argument(
+        "--reference-settings",
+        action="store_true",
+        help="Match top-k 5 and first-token EOS masking in the pinned reference run.",
+    )
     args = p.parse_args()
-    build(args.source, args.dest)
+    build(args.source, args.dest, reference=args.reference_settings)

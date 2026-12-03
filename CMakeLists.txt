@@ -17,7 +17,11 @@ list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/engine/engine.cpp")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/v2_engine.cpp"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/v2_frontend.py" "${SDK}/src/engine/engine.cpp" "${CMAKE_BINARY_DIR}/v2_engine.cpp"
     DEPENDS tools/v2_frontend.py "${SDK}/src/engine/engine.cpp" VERBATIM)
-add_library(voice_engine STATIC ${GENIE_SOURCES} "${CMAKE_BINARY_DIR}/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/v2_engine.cpp")
+list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/engine/t2s.cpp")
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/v2_decode.cpp"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/v2_decode.py" "${SDK}/src/engine/t2s.cpp" "${CMAKE_BINARY_DIR}/v2_decode.cpp"
+    DEPENDS tools/v2_decode.py "${SDK}/src/engine/t2s.cpp" VERBATIM)
+add_library(voice_engine STATIC ${GENIE_SOURCES} "${CMAKE_BINARY_DIR}/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/v2_engine.cpp" "${CMAKE_BINARY_DIR}/v2_decode.cpp")
 target_include_directories(voice_engine PUBLIC "${SDK}/include" PRIVATE "${SDK}/src" "${CMAKE_BINARY_DIR}/include" "${CMAKE_SOURCE_DIR}/.cache/ort/build/native/include")
 set(PROJECT_VERSION 0.5.0)
 set(PROJECT_VERSION_MAJOR 0)

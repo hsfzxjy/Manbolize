@@ -53,7 +53,7 @@ The graph capture checks require physical Intel GPU and NPU. The official refere
 ## Package and exercise
 
 ```powershell
-& $py tools/stage.py --name EasyManbo-Mambo --voice artifacts/mambo-v2
+& $py tools/stage.py --name EasyManbo-Mambo --voice artifacts/mambo-reference-voice
 & $py tools/distribute.py dist/EasyManbo-Mambo
 & $py tools/run_candidate.py dist/EasyManbo-Mambo artifacts/mambo-release-accept
 & $py tools/check_install.py dist/EasyManbo-Mambo-Setup.exe dist/EasyManbo-Mambo.zip

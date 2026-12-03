@@ -21,7 +21,8 @@ CAP = ART / "captures"
 ORACLE = ART / "reference-v2"
 NATIVE = ART / "native-reference"
 ALIGNED = ART / "aligned-v2"
-VOICE = ROOT / "artifacts/mambo-v2"
+ACOUSTIC = ROOT / "artifacts/mambo-v2"
+VOICE = ROOT / "artifacts/mambo-reference-voice"
 EXPORT = CACHE / "export"
 S1 = CACHE / "manbo-e10.ckpt"
 S2 = CACHE / "s2-data.pth"
@@ -110,7 +111,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "step",
-        choices=["prepare", "capture", "reference", "native-reference", "specialize", "verify"],
+        choices=[
+            "prepare",
+            "capture",
+            "reference",
+            "native-reference",
+            "specialize",
+            "sampler",
+            "verify",
+        ],
     )
     step = parser.parse_args().step
     CACHE.mkdir(exist_ok=True)
@@ -135,10 +144,14 @@ if __name__ == "__main__":
         from fix_acoustic import build as acoustic
 
         align(FIXED, ALIGNED, ORACLE, NATIVE, CAP)
-        acoustic(ALIGNED, VOICE, ORACLE, ART / "acoustic-gate-v2.json")
+        acoustic(ALIGNED, ACOUSTIC, ORACLE, ART / "acoustic-gate-v2.json")
+    elif step == "sampler":
+        from semantic_sampler import build
+
+        build(ACOUSTIC, VOICE, reference=True)
     else:
         from check_reference import check
 
-        final = ART / "fixed-captures-v2"
+        final = ART / "reference-captures"
         capture(VOICE, final)
         check(ORACLE, final)

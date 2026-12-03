@@ -5,9 +5,29 @@
 #include <fstream>
 #include <iostream>
 
+#include "genie/t2s.hpp"
 #include "speech.hpp"
 namespace {
 using namespace genie;
+// Collect actual sampled tokens before the native decoder selects the suffix for VITS.
+class Trace final : public ModelSession {
+    std::unique_ptr<ModelSession> session_;
+    std::vector<int64_t>& draws_;
+
+   public:
+    Trace(std::unique_ptr<ModelSession> session, std::vector<int64_t>& draws)
+        : session_(std::move(session)), draws_(draws) {}
+    const std::vector<TensorSpec>& inputs() const override { return session_->inputs(); }
+    const std::vector<TensorSpec>& outputs() const override { return session_->outputs(); }
+    const std::string& model_path() const override { return session_->model_path(); }
+    std::vector<Tensor> run(const TensorFeed& feed) override {
+        auto result = session_->run(feed);
+        auto* y = find_output(result, outputs(), "y");
+        if (!y || y->ints().empty()) throw std::runtime_error("Missing sampled token");
+        draws_.push_back(y->ints().back());
+        return result;
+    }
+};
 class Paired final : public ModelSession {
     std::unique_ptr<ModelSession> accel_, ref_;
     std::filesystem::path captures_;
@@ -68,6 +88,8 @@ int main(int argc, char** argv) {
     if (argc != 2 && argc != 3) return 2;
     try {
         Devices d;
+        std::vector<int64_t> draws;
+        const bool trace = argc == 3 && std::string_view(argv[2]) == "--trace";
         genie::SessionConfig config;
         config.intra_op_threads = 4;
         config.enable_io_binding = false;
@@ -77,8 +99,12 @@ int main(int argc, char** argv) {
                 const genie::SessionConfig& c) -> std::unique_ptr<genie::ModelSession> {
                 auto name = std::filesystem::path(p).filename();
                 auto ref = genie::create_session(p, c);
+                if (trace && (name == "t2s_first_stage_decoder_fp32.onnx" ||
+                              name == "t2s_stage_decoder_fp32.onnx"))
+                    return std::make_unique<Trace>(std::move(ref), draws);
                 if (name == "roberta.onnx" || name == "t2s_encoder_fp32.onnx") {
-                    auto captures = argc == 3 && name == "t2s_encoder_fp32.onnx" ? argv[2] : "";
+                    auto captures =
+                        argc == 3 && !trace && name == "t2s_encoder_fp32.onnx" ? argv[2] : "";
                     return std::make_unique<Paired>(intel_session(p, c, d), std::move(ref), captures);
                 }
                 return ref;
@@ -87,7 +113,18 @@ int main(int argc, char** argv) {
         for (const char* text : {"窗边的雨停了。", "四月六日，他们一起出发。", "这本书有二十三页。",
                                  "重庆的银行今天几点开门？", "清晨，河边的雾散了。",
                                  "请在十二月二日下午三点，到车站的东门等我。"}) {
+            draws.clear();
             auto result = engine.synthesize(text);
+            if (trace) {
+                if (draws.size() < 2) throw std::runtime_error("Missing autoregressive trace");
+                // Upstream infer_panel_naive returns y[:, :-1] and idx-1.
+                // For normal requests the VITS input is the interior of the generated draws.
+                auto first = draws.begin() + (draws.size() > 2 ? 1 : 0);
+                if (!std::equal(first, draws.end() - 1, result.semantic_tokens.begin(),
+                                result.semantic_tokens.end()))
+                    throw std::runtime_error("VITS semantic suffix differs from the upstream boundary");
+                std::cout << "Confirmed upstream boundary on " << draws.size() << " actual draws\n";
+            }
             std::cout << result.semantic_tokens.size() << " tokens, " << result.audio.duration_seconds()
                       << " seconds\n";
         }

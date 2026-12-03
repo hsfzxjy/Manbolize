@@ -10,3 +10,4 @@ ONNX Runtime 1.31.0 (Microsoft), OpenVINO 2026.3.1 and oneTBB (Intel), cpp-httpl
 
 The v2 reference-aligned build uses zero-based positional embeddings in the semantic graphs and specializes reference-only conditioning to the selected profile recording. The native frontend uses the official v2 short-input punctuation rule. Build-time source and checkpoint revisions, transformations and reference comparisons are documented in the accompanying source repository.
 Variable speech tempo uses Sonic by Bill Cox (Apache-2.0), statically linked from revision b93885dcb70aae50c6f76b0fe4e0868f029a077e. See Sonic-Apache.txt.
+The Mambo reference-aligned semantic graphs use unit exponential sampling noise, top-k 5 and first-token EOS masking. The native token boundary follows the pinned GPT-SoVITS 20240821v2 reference.
