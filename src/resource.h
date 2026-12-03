@@ -13,3 +13,12 @@
 #define ID_SPEED 1012
 #define ID_COUNT 1013
 #define ID_OPEN 1014
+#define ID_BRAND 1015
+#define ID_VOICE_CAP 1016
+#define ID_RATE_CAP 1017
+#define ID_NETWORK_CAP 1018
+#define ID_PORT_CAP 1019
+#define ID_EDITOR_CAP 1020
+#define ID_AUDIO_CAP 1021
+
+#define IDI_APP 102

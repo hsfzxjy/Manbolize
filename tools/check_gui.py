@@ -127,15 +127,24 @@ def main(exe, out, port, intel, manuscript=None):
                         None,
                     )
                 )
-                combo = u.GetDlgItem(picker, 0x47C)  # standard file-name combo (cmb13)
-                fields = wait(
-                    lambda: [
-                        h
-                        for h, k in windows(proc.pid, combo or picker)
-                        if k == "Edit" and u.IsWindowEnabled(h)
-                    ]
+
+                def field_text(h):
+                    buf = c.create_unicode_buffer(32768)
+                    u.SendMessageW(h, 13, len(buf), c.addressof(buf))
+                    return buf.value
+
+                field = wait(
+                    lambda: next(
+                        (
+                            h
+                            for h, k in windows(proc.pid, picker)
+                            if k == "Edit" and field_text(h) == "*.txt"
+                        ),
+                        None,
+                    )
                 )
-                set_text(fields[0], str(manuscript.resolve()))
+                set_text(field, str(manuscript.resolve()))
+                assert field_text(field) == str(manuscript.resolve())
                 u.PostMessageW(u.GetDlgItem(picker, 1), 0xF5, 0, 0)
                 wait(lambda: "返回编辑" in label(1014))
                 assert label(1013) == manuscript.name

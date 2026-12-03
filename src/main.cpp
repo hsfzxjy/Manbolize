@@ -14,6 +14,7 @@
 #include "resource.h"
 #include "service.hpp"
 #include "speech.hpp"
+#include "studio.hpp"
 
 namespace {
 constexpr UINT loaded = WM_APP + 1, finished = WM_APP + 2, progress = WM_APP + 3;
@@ -32,7 +33,7 @@ struct Window {
     std::array<Block, 2> blocks{};
     uint64_t play_pos = 0;
     int rate_index = 2;
-    HFONT heading = nullptr;
+    Studio studio;
     std::filesystem::path index = L"files.json", next_index;
     std::wstring draft;
     std::shared_ptr<Recording> wav, result;
@@ -118,21 +119,38 @@ void failure(HWND h, const std::string& message) {
         MessageBoxW(h, L"本地引擎出错。", L"EasyManbo", MB_ICONWARNING);
     }
 }
+LRESULT CALLBACK editor_keys(HWND edit, UINT m, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (m == WM_KEYDOWN && (GetKeyState(VK_CONTROL) & 0x8000)) {
+        if (wp == 'A') {
+            SendMessageW(edit, EM_SETSEL, 0, -1);
+            return 0;
+        }
+        if (wp == VK_RETURN) {
+            auto parent = GetParent(edit);
+            if (IsWindowEnabled(GetDlgItem(parent, ID_GENERATE)))
+                PostMessageW(parent, WM_COMMAND, ID_GENERATE, 0);
+            return 0;
+        }
+    }
+    if (m == WM_CHAR && (wp == 1 || wp == 10) && (GetKeyState(VK_CONTROL) & 0x8000)) return 0;
+    return DefSubclassProc(edit, m, wp, lp);
+}
 INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     auto* w = reinterpret_cast<Window*>(GetWindowLongPtrW(h, DWLP_USER));
     if (m == WM_INITDIALOG) {
         w = reinterpret_cast<Window*>(lp);
         SetWindowLongPtrW(h, DWLP_USER, lp);
-        LOGFONTW font{};
-        auto base = reinterpret_cast<HFONT>(SendMessageW(h, WM_GETFONT, 0, 0));
-        if (GetObjectW(base, sizeof(font), &font)) {
-            font.lfWeight = FW_SEMIBOLD;
-            font.lfHeight = MulDiv(font.lfHeight, 3, 2);
-            w->heading = CreateFontIndirectW(&font);
-            if (w->heading)
-                SendDlgItemMessageW(h, ID_VOICE_LABEL, WM_SETFONT, reinterpret_cast<WPARAM>(w->heading),
-                                    TRUE);
+        SetWindowSubclass(GetDlgItem(h, ID_TEXT), editor_keys, 1, 0);
+        auto instance = GetModuleHandleW(nullptr);
+        for (int size : {ICON_SMALL, ICON_BIG}) {
+            auto icon =
+                LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
+                           GetSystemMetrics(size == ICON_SMALL ? SM_CXSMICON : SM_CXICON),
+                           GetSystemMetrics(size == ICON_SMALL ? SM_CYSMICON : SM_CYICON), LR_SHARED);
+            SendMessageW(h, WM_SETICON, size, reinterpret_cast<LPARAM>(icon));
         }
+        w->studio.init(h);
+        w->studio.preview(w->wav.get());
         for (auto rate : rates) {
             auto label = std::format(L"{:.2f} ×", rate);
             SendDlgItemMessageW(h, ID_SPEED, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
@@ -148,12 +166,32 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             w->speech.load(w->intel, w->index);
             PostMessageW(h, loaded, 0, 0);
         });
-        return TRUE;
+        SetFocus(GetDlgItem(h, w->manuscript.empty() ? ID_TEXT : ID_OPEN));
+        return FALSE;
     }
     if (!w) return FALSE;
-    if (m == WM_NCDESTROY && w->heading) {
-        DeleteObject(w->heading);
-        return FALSE;
+    switch (m) {
+        case WM_PAINT: {
+            PAINTSTRUCT ps;
+            auto dc = BeginPaint(h, &ps);
+            w->studio.draw(dc);
+            EndPaint(h, &ps);
+            return TRUE;
+        }
+        case WM_DRAWITEM:
+            w->studio.button(*reinterpret_cast<DRAWITEMSTRUCT*>(lp));
+            return TRUE;
+        case WM_CTLCOLORSTATIC:
+        case WM_CTLCOLOREDIT:
+        case WM_CTLCOLORBTN:
+            return reinterpret_cast<INT_PTR>(
+                w->studio.color(reinterpret_cast<HDC>(wp), reinterpret_cast<HWND>(lp)));
+        case WM_SIZE:
+            w->studio.layout();
+            return TRUE;
+        case WM_GETMINMAXINFO:
+            w->studio.min_size(*reinterpret_cast<MINMAXINFO*>(lp));
+            return TRUE;
     }
     if (m == progress) {
         if (!w->cancel && w->worker.joinable()) status(h, std::format(L"正在朗读 · 已完成 {} 段", wp));
@@ -187,6 +225,7 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         w->worker.join();
         if (w->error.empty()) {
             w->wav = std::move(w->result);
+            w->studio.preview(w->wav.get());
             status(h, std::format(L"{:.2f} 秒  ·  {:.2f} ×", w->wav->pcm.size() / 64000.0,
                                   rates[w->rate_index]));
         } else {
@@ -228,7 +267,7 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             case ID_OPEN: {
                 if (w->worker.joinable()) break;
                 if (w->manuscript.empty()) {
-                    wchar_t path[32768]{};
+                    wchar_t path[32768] = L"*.txt";
                     OPENFILENAMEW f{sizeof(f)};
                     f.hwndOwner = h;
                     f.lpstrFile = path;
@@ -249,6 +288,7 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             }
             case ID_GENERATE: {
                 if (!w->speech.ready || w->worker.joinable()) break;
+                if (w->manuscript.empty()) show_count(h);
                 auto text = value(h, ID_TEXT);
                 w->cancel = false;
                 w->error.clear();
