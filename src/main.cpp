@@ -20,6 +20,8 @@ struct Window {
     std::thread loading, worker;
     std::atomic_bool cancel{};
     bool intel = true, closing = false;
+    std::filesystem::path index = L"files.json", next_index;
+    std::wstring draft;
     std::string wav, result, error;
 };
 std::wstring value(HWND h, int id) {
@@ -32,6 +34,8 @@ void status(HWND h, const std::wstring& s) { SetDlgItemTextW(h, ID_STATUS, s.c_s
 void controls(HWND h, Window& w, bool running) {
     EnableWindow(GetDlgItem(h, ID_GENERATE), w.speech.ready && !running);
     EnableWindow(GetDlgItem(h, ID_CANCEL), running);
+    EnableWindow(GetDlgItem(h, ID_PROFILE),
+                 !running && !w.loading.joinable() && IsDlgButtonChecked(h, ID_HTTP) != BST_CHECKED);
     for (int id : {ID_PLAY, ID_SAVE}) EnableWindow(GetDlgItem(h, id), !w.wav.empty() && !running);
     SendDlgItemMessageW(h, ID_PROGRESS, PBM_SETMARQUEE, running, 50);
 }
@@ -49,9 +53,11 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         SetWindowLongPtrW(h, DWLP_USER, lp);
         SendDlgItemMessageW(h, ID_TEXT, EM_SETLIMITTEXT, 500, 0);
         SetDlgItemInt(h, ID_PORT, 9880, FALSE);
+        SetDlgItemTextW(h, ID_TEXT, w->draft.c_str());
         controls(h, *w, false);
+        EnableWindow(GetDlgItem(h, ID_PROFILE), FALSE);
         w->loading = std::thread([w, h] {
-            w->speech.load(w->intel);
+            w->speech.load(w->intel, w->index);
             PostMessageW(h, loaded, 0, 0);
         });
         return TRUE;
@@ -63,8 +69,10 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         if (!w->speech.ready) {
             status(h, L"载入失败。请检查程序目录中的 voice 音色包。");
             if (!w->closing) failure(h, w->speech.load_error);
-        } else
+        } else {
+            SetDlgItemTextW(h, ID_VOICE_LABEL, (L"音色：" + wide(w->speech.voice_label)).c_str());
             status(h, L"就绪");
+        }
     } else if (m == finished) {
         w->worker.join();
         if (w->error.empty()) {
@@ -77,6 +85,25 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         controls(h, *w, false);
     } else if (m == WM_COMMAND) {
         switch (LOWORD(wp)) {
+            case ID_PROFILE: {
+                if (w->loading.joinable() || w->worker.joinable() ||
+                    IsDlgButtonChecked(h, ID_HTTP) == BST_CHECKED)
+                    break;
+                wchar_t file[32768] = L"files.json";
+                OPENFILENAMEW picker{sizeof(picker)};
+                picker.hwndOwner = h;
+                picker.lpstrFile = file;
+                picker.nMaxFile = 32768;
+                picker.lpstrFilter = L"EasyManbo 音色清单 (files.json)\0files.json\0\0";
+                picker.lpstrTitle = L"选择已获授权的本地音色包中的 files.json";
+                picker.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+                if (GetOpenFileNameW(&picker)) {
+                    w->next_index = file;
+                    w->draft = value(h, ID_TEXT);
+                    PostMessageW(h, WM_CLOSE, 0, 0);
+                }
+                break;
+            }
             case ID_GENERATE: {
                 if (!w->speech.ready || w->worker.joinable()) break;
                 auto text = value(h, ID_TEXT);
@@ -136,6 +163,8 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                     status(h, L"本地服务已关闭。");
                 }
                 EnableWindow(GetDlgItem(h, ID_PORT), !on);
+                EnableWindow(GetDlgItem(h, ID_PROFILE),
+                             !on && !w->worker.joinable() && !w->loading.joinable());
                 break;
             }
             case IDCANCEL:
@@ -167,16 +196,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
         SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         int argc = 0;
         auto argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-        Window w;
-        bool serve = false;
+        bool intel = true, serve = false;
+        std::filesystem::path index = L"files.json";
         int port = 9880;
         std::wstring text, output;
         for (int i = 1; i < argc; ++i) {
             std::wstring a = argv[i];
             if (a == L"--intel")
-                w.intel = true;
+                intel = true;
             else if (a == L"--cpu")
-                w.intel = false;
+                intel = false;
+            else if (a == L"--profile" && i + 1 < argc)
+                index = argv[++i];
             else if (a == L"--serve")
                 serve = true;
             else if (a == L"--port" && i + 1 < argc)
@@ -190,7 +221,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
         }
         LocalFree(argv);
         if (serve || !text.empty()) {
-            w.speech.load(w.intel);
+            Window w;
+            w.speech.load(intel, index);
             if (!w.speech.ready) {
                 std::ofstream("engine-error.log") << w.speech.load_error;
                 return 3;
@@ -207,8 +239,21 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
         }
         INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES};
         InitCommonControlsEx(&ic);
-        return static_cast<int>(DialogBoxParamW(instance, MAKEINTRESOURCEW(ID_MAIN), nullptr, dialog,
-                                                reinterpret_cast<LPARAM>(&w)));
+        std::wstring draft;
+        std::string last_audio;
+        for (;;) {
+            Window w;
+            w.index = index;
+            w.intel = intel;
+            w.draft = std::move(draft);
+            w.wav = std::move(last_audio);
+            auto result = DialogBoxParamW(instance, MAKEINTRESOURCEW(ID_MAIN), nullptr, dialog,
+                                          reinterpret_cast<LPARAM>(&w));
+            if (w.next_index.empty()) return static_cast<int>(result);
+            index = std::move(w.next_index);
+            draft = std::move(w.draft);
+            last_audio = std::move(w.wav);
+        }
     } catch (const std::exception& e) {
         std::ofstream("engine-error.log") << e.what();
         return 1;

@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -30,7 +31,8 @@ class Speech {
     Devices devices;
     std::atomic_bool ready{}, stopping{};
     std::string load_error;
-    void load(bool intel);
+    std::string voice_id = "formant", voice_label = "合成参考测试音色";
+    void load(bool intel, const std::filesystem::path& index = "files.json");
     std::string synth(const std::string& text, const std::function<bool()>& cancelled);
 };
 std::wstring wide(const std::string& text);

@@ -1,6 +1,6 @@
-#include "speech.hpp"
-
 #include <windows.h>
+
+#include "speech.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -8,6 +8,7 @@
 #include <filesystem>
 
 #include "genie/json.hpp"
+#include "genie/onnx_graph.hpp"
 #include "genie/sha256.hpp"
 
 using namespace std::chrono_literals;
@@ -31,18 +32,58 @@ std::string utf8(const std::wstring& text) {
                         out.data(), n, nullptr, nullptr);
     return out;
 }
-void Speech::load(bool intel) {
+void Speech::load(bool intel, const std::filesystem::path& index) {
     try {
         enumerate(devices);
-        auto files = genie::json::parse_file("files.json");
+        namespace fs = std::filesystem;
+        auto root = fs::absolute(index).parent_path();
+        if (index.filename() != L"files.json" || GetDriveTypeW(root.root_path().c_str()) == DRIVE_REMOTE)
+            throw std::runtime_error("Select files.json from a local prepared voice package.");
+        auto files = genie::json::parse_file(utf8((root / "files.json").wstring()));
         if (!files.find("voice/manifest.json"))
             throw std::runtime_error("Incomplete installation manifest.");
         for (const auto& [path, meta] : files.as_object()) {
             if (!path.starts_with("voice/")) continue;
+            fs::path relative(wide(path));
+            if (relative.has_root_path() || relative.lexically_normal().generic_wstring() != wide(path))
+                throw std::runtime_error("Invalid voice file path.");
+            auto file = root / relative;
             auto& row = meta.as_array();
-            if (row.size() != 2 || !row[1].is_string() || !std::filesystem::is_regular_file(path) ||
-                genie::to_hex(genie::sha256_file(path)) != row[1].as_string())
+            if (row.size() != 2 || !row[1].is_string() || !fs::is_regular_file(file) ||
+                genie::to_hex(genie::sha256_file(utf8(file.wstring()))) != row[1].as_string())
                 throw std::runtime_error("Voice file damaged or missing. Extract a fresh copy: " + path);
+        }
+        auto need = [&](const std::string& name) {
+            if (!files.find("voice/" + name)) throw std::runtime_error("Unlisted voice asset: " + name);
+        };
+        need("reference/audio.wav");
+        need("reference/text.txt");
+        need("models/vocab.txt");
+        auto manifest = genie::json::parse_file(utf8((root / "voice/manifest.json").wstring()));
+        auto field = [](const auto& obj, const char* key) -> std::string {
+            auto v = obj.find(key);
+            if (!v || !v->is_string()) throw std::runtime_error("Invalid voice manifest.");
+            return v->as_string();
+        };
+        auto id = field(manifest, "name");
+        if ((id != "formant" && id != "mambo") || field(manifest, "model_version") != "v2")
+            throw std::runtime_error("This build supports prepared formant and Mambo v2 profiles.");
+        if (id == "mambo") need("RIGHTS.txt");
+        auto models = manifest.find("models");
+        if (!models || !models->is_array()) throw std::runtime_error("Missing voice model list.");
+        for (auto& model : models->as_array()) {
+            auto name = field(model, "file");
+            need(name);
+            if (name.ends_with(".onnx")) {
+                for (const auto& ext :
+                     genie::scan_external_weights(utf8((root / "voice" / wide(name)).wstring()))) {
+                    auto filename = fs::path(wide(ext.location));
+                    if (filename.has_parent_path() || filename.has_root_path() ||
+                        filename.extension() != L".bin")
+                        throw std::runtime_error("Invalid external weight filename.");
+                    need(utf8((fs::path(wide(name)).parent_path() / filename).generic_wstring()));
+                }
+            }
         }
         genie::EngineConfig config;
         config.verify_voice_package =
@@ -54,7 +95,9 @@ void Speech::load(bool intel) {
             if (intel) return intel_session(path, settings, devices);
             return genie::create_session(path, settings);
         };
-        engine = std::make_unique<genie::Engine>("voice", factory, config);
+        engine = std::make_unique<genie::Engine>(utf8((root / "voice").wstring()), factory, config);
+        voice_id = id;
+        if (id == "mambo") voice_label = "Mambo · 本地音色包";
         ready = true;
     } catch (const std::exception& e) {
         load_error = e.what();

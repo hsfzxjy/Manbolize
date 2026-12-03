@@ -6,10 +6,10 @@ Enable **本地 HTTP 服务** in the desktop app. It binds only to `127.0.0.1`; 
 
 ```powershell
 $body = @{model="gpt-sovits"; voice="formant"; input="重庆的银行今天几点开门？"} | ConvertTo-Json
-Invoke-WebRequest -Uri "http://127.0.0.1:9880/v1/audio/speech" -Method Post -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body)) -OutFile "output.wav"
+Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:9880/v1/audio/speech" -Method Post -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body)) -OutFile "output.wav"
 ```
 
-`POST /v1/audio/speech` requires UTF-8 JSON with string fields `model`, `voice` and `input`. The preview ships the `gpt-sovits` model and the `formant` synthetic test profile. An unknown voice, including `mambo`, returns 404. Optional fields are `response_format` (only `wav`) and `speed` (only numeric `1.0`). A successful response is a buffered mono PCM16 WAV at 32 kHz with content type `audio/wav`.
+`POST /v1/audio/speech` requires UTF-8 JSON with string fields `model`, `voice` and `input`. The preview ships the `gpt-sovits` model and the `formant` synthetic test profile. An ID other than the currently loaded profile returns 404. The distributed profile is `formant`. A separately cleared local v2 pack can supply `mambo` through the GUI picker or `--profile`. Query `/v1/voices` after selection. Optional fields are `response_format` (only `wav`) and `speed` (only numeric `1.0`). A successful response is a buffered mono PCM16 WAV at 32 kHz with content type `audio/wav`.
 
 | Method and path | Result |
 | --- | --- |

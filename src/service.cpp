@@ -1,7 +1,6 @@
 #include "service.hpp"
 
 #include <httplib.h>
-
 #include <thread>
 
 #include "genie/json.hpp"
@@ -53,9 +52,10 @@ struct Service::Impl {
             json(r, 200, R"({"object":"list","data":[{"id":"gpt-sovits","object":"model"}]})");
         });
         server.Get("/v1/voices", [this](const auto&, auto& r) {
+            if (!speech.ready) return json(r, 200, R"({"voices":[]})");
             json(r, 200,
-                 std::string(R"({"voices":[{"id":"formant","label":"合成参考测试音色","available":)") +
-                     (speech.ready ? "true" : "false") + "}]}");
+                 "{\"voices\":[{\"id\":" + Value(speech.voice_id).dump() +
+                     ",\"label\":" + Value(speech.voice_label).dump() + ",\"available\":true}]}");
         });
         server.Get("/devices", [this](const auto&, auto& r) {
             auto& d = speech.devices;
@@ -88,7 +88,8 @@ struct Service::Impl {
                     return v->as_string();
                 };
                 auto model = field("model"), voice = field("voice"), text = field("input");
-                if (model != "gpt-sovits" || voice != "formant")
+                if (!speech.ready) throw Failure(503, "not_ready", "Voice is loading or unavailable.");
+                if (model != "gpt-sovits" || voice != speech.voice_id)
                     throw Failure(404, "not_found", "Unknown voice or model.");
                 if (auto* f = body.find("response_format");
                     f && (!f->is_string() || f->as_string() != "wav"))

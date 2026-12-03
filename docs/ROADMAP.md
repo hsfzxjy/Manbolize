@@ -2,6 +2,18 @@
 
 This is a work queue, not a waterfall. Keep one usable path alive. Every milestone ends with an artifact, reproducible experiment or documented blocker. Update the state and local Git checkpoint as appropriate. Do not require owner review between milestones. Use the remaining time to improve measured outcomes, not enlarge scope.
 
+## Evidence-based milestone status
+
+| Milestone | Result and change in direction |
+| --- | --- |
+| M00–M03 | Shipped a local fallback release candidate using native Genie v2, Win32 and same-process HTTP. The public Mambo app licenses did not clear the voice assets. |
+| M01, M04–M05 | Independently ran the 20240821v2 reference. Corrected positional indices, input punctuation and fixed conditioning after comparisons on real Mandarin. Keep NPU RoBERTa, explicit FP32 GPU semantic encoding, CPU AR/VITS. CPU and both single-accelerator fallback paths passed. |
+| M06–M07 | Folded the reference prompt and acoustic style, measured complete packages. Preserve conservative weights for the installer. The smaller group-32 AR and W8 text encoder remain optional for listening review. Full encoder activation PTQ, per-row AR INT8 and all-layer text INT4 failed stage gates. |
+| M08–M09 | Portable, non-elevated installer, GUI export, loopback API, installer/uninstaller and recovery from a missing device plugin verified on the host. Clean-machine and subjective voice acceptance remain open. |
+| M10 | Native selection of prepared fixed v2 data packs passed with the synthetic fallback. Character-specific quality testing requires the rightsholder's grant and actual permitted assets. |
+
+Current artifacts, exact experiments and external gates are recorded in [STATE](../worklog/STATE.md) and [EXPERIMENTS](../worklog/EXPERIMENTS.md).
+
 ## M00 — Environment, reuse and feasibility (time-boxed)
 - Inspect OS, Core Ultra model, RAM/disk, compiler/toolchain, GPU/NPU drivers and OpenVINO available devices. Record actual versions, not assumed ones. Detect existing repo content before changing it.
 - Examine current official GPT-SoVITS and relevant lightweight/native/ONNX implementations; verify repository existence, activity, compatible model variants, licenses and redistribution terms. Investigate authorized Mambo checkpoint/reference sources. Prefer proven code reuse and minimal dependencies.

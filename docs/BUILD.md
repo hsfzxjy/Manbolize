@@ -1,6 +1,8 @@
-# Build and reproduce on Windows x64
+# Reproduce the Windows x64 release
 
-Run PowerShell in the repository root. The tested host had Visual Studio 2022 Build Tools with C++ and the Windows SDK, CMake 4.4.4 and Python 3.12.10. The installer additionally uses the repo-local NSIS 3.13 compiler. The stage script uses the 14.44.35112 app-local VC redistributable directory listed in its source. Allow about 20 GB for duplicated experiment trees and the independent reference environment.
+The tested developer host used Visual Studio 2022 Build Tools with C++ and the Windows SDK, CMake 4.4.4, Python 3.12.10 and FFmpeg. FFmpeg and Python are development tools. The operating system provides Intel GPU/NPU drivers. The stage script uses the 14.44.35112 app-local Visual C++ redistributable installed with the build tools. Run PowerShell in the repository root.
+
+## Environment and weights
 
 ```powershell
 New-Item -ItemType Directory -Force .cache/tmp, artifacts | Out-Null
@@ -8,40 +10,81 @@ $env:TEMP="$pwd/.cache/tmp"
 $env:TMP=$env:TEMP
 $env:PIP_CACHE_DIR="$pwd/.cache/pip"
 $env:HF_HOME="$pwd/.cache/hf"
+$env:TORCH_HOME="$pwd/.cache/torch"
+$env:NUMBA_CACHE_DIR="$pwd/.cache/numba"
 $env:RUFF_CACHE_DIR="$pwd/.cache/ruff"
 $env:PYTHONUTF8="1"
 py -3.12 -m venv .venv
 $py="$pwd/.venv/Scripts/python.exe"
-& $py -m pip install numpy==1.26.4 onnx==1.19.1 ml_dtypes==0.5.3 onnxruntime==1.32.0 openvino==2026.3.1 espeakng-loader==0.2.4 torch==2.3.0 psutil
+& $py -m pip install numpy==1.26.4 onnx==1.19.1 ml_dtypes==0.5.3 onnxruntime==1.32.0 openvino==2026.3.1 espeakng-loader==0.2.4 torch==2.3.0 psutil==5.9.8
+& $py -m pip install transformers==4.41.1 librosa==0.10.2.post1 scipy==1.13.1 torchmetrics==1.5.2 einops==0.8.1 cn2an==0.5.23 pypinyin==0.53.0 jieba-fast==0.53 opencc-python-reimplemented==0.1.7
 & $py tools/bootstrap.py --installer
 & $py tools/fetch_models.py
+& $py tools/reference_data.py
 & $py tools/prepare_voice.py
+```
+
+The development model downloads are pinned by revision and digest. Interrupted downloads retain partial files. The dependency versions above reconstruct the tested environment. Rebuilding the development environment from zero on an independent Windows installation is pending.
+
+## Reference, hardware and native build
+
+```powershell
 $ov=& $py -c "import pathlib,openvino;print(pathlib.Path(openvino.__file__).parent)"
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DOPENVINO_ROOT=$ov" "-DPython3_EXECUTABLE=$py"
 cmake --build build --config Release --target EasyManbo FreezeVoice StageGate -j 4
 & $py tools/fix_voice.py
-& $py tools/stage.py --name EasyManbo-Local --voice artifacts/formant-fixed
-& $py tools/distribute.py dist/EasyManbo-Local
-& $py tools/run_candidate.py dist/EasyManbo-Local artifacts/local-accept
-& $py tools/check_install.py dist/EasyManbo-Local-Setup.exe dist/EasyManbo-Local.zip
+$env:PATH="$ov/libs;$pwd/build/Release;$env:PATH"
+build/Release/StageGate.exe artifacts/formant-fixed artifacts/encoder-captures
+& $py tools/reference_v2.py --native-text
+& $py tools/reference_v2.py
+& $py tools/align_voice.py
+& $py tools/fix_acoustic.py
+build/Release/StageGate.exe artifacts/formant-v2 artifacts/v2-captures
+& $py tools/check_reference.py artifacts/reference artifacts/v2-captures
 ```
 
-The model fetch scripts pin revisions, sizes or hashes and keep partial downloads under `.cache`. Staging requires a fresh name. The prepared package contains the reference and every file required for inference. The above dependency reconstruction used an existing developer host; a fresh isolated development machine remains a separate verification.
+The graph capture checks require physical Intel GPU and NPU. The official reference uses the full g2pW frontend, original FP32 CPU models, the same fixed formant recording, a fixed seed per phrase and FFmpeg 32 kHz resampling. The native-text reference isolates conversion differences using captured native phone IDs and BERT. Each build stage writes a distinct directory. For fresh measurements choose a new path or workspace and retain the prior candidates.
 
-## Stage and quantization experiments
+## Package and exercise
 
 ```powershell
-$env:PATH="$pwd/dist/EasyManbo-Local;$env:PATH"
-build/Release/StageGate.exe artifacts/formant-fixed artifacts/encoder-captures
-& $py tools/quantize_encoder.py
-& $py tools/quantize_bert.py
-& $py tools/quantize_int4.py
-& $py tools/stage.py --name EasyManbo-Local-W8 --voice artifacts/formant-fixed --encoder artifacts/quant/roberta-int8.onnx
-& $py tools/run_candidate.py dist/EasyManbo-Local-W8 artifacts/local-w8-accept
+& $py tools/stage.py --name EasyManbo --voice artifacts/formant-v2
+& $py tools/distribute.py dist/EasyManbo
+& $py tools/run_candidate.py dist/EasyManbo artifacts/release-accept
+& $py tools/check_install.py dist/EasyManbo-Setup.exe dist/EasyManbo.zip
+& $py tools/benchmark.py dist/EasyManbo artifacts/route-bench
 ```
 
-StageGate requires physical Intel GPU and NPU, compares real tensors to ORT CPU, and writes six captures when given a fresh output directory. For each text it checks continuous output error and exact integer prompts. The first three utterances are calibration data. The last three are holdouts. Run `tools/probe_bert.py NPU GPU` for the single-stage masked text encoder comparison.
+The per-user installer and portable ZIP use the same verified staged inventory. All inference assets are included. The benchmark uses a sanitized PATH and launches one route at a time. To check one-device failure handling, it omits one plugin from its own separate hardlinked test directory. Three repetitions of each short phrase and one longer passage are recorded per route.
 
-## Clean-machine acceptance still required
+## Compression and quality
 
-Transfer only the setup executable to a fresh Windows 11 x64 standard-user system with supported Intel drivers. Disconnect networking before launching. Install to an empty path containing spaces and Chinese characters. Generate and export the three sentences in `tools/check_http.py`, enable the loopback endpoint and record the change in device counters reported by `/devices`. Confirm CPU-mode generation on a system without the accelerators. Uninstall with a user export in the installation directory and verify that the WAV survives. Record drivers, cache growth and peak memory. The repo-local round trip and System32-only PATH tests cover this development host.
+```powershell
+& $py tools/quantize_bert.py
+& $py tools/quantize_int4.py
+& $py tools/quantize_encoder.py
+& $py tools/quantize_ar.py
+& $py tools/quantize_ar.py --group 32
+& $py tools/stage.py --name EasyManbo-Compact --voice artifacts/formant-ar8-g32 --encoder artifacts/quant/roberta-int8.onnx
+& $py tools/run_candidate.py dist/EasyManbo-Compact artifacts/compact-accept
+& $py tools/distribute.py dist/EasyManbo-Compact --zip-only
+& $py -m pip install faster-whisper==1.2.1 speechbrain==1.0.3 torchaudio==2.3.0
+& $py tools/qa_assets.py asr speaker
+& $py tools/asr.py artifacts/reference
+& $py tools/asr.py artifacts/release-accept
+& $py tools/asr.py artifacts/compact-accept
+& $py tools/speaker_score.py artifacts/reference artifacts/release-accept artifacts/compact-accept
+& $py tools/review_audio.py artifacts/release-accept artifacts/compact-accept artifacts/listening
+```
+
+The stage gate uses three calibration utterances followed by three disjoint holdouts. AR quantization compares prefill and eight subsequent teacher-forced decode logits per phrase. The recognition score includes differences in written numeral formatting. The speaker probe compares same-text output with the official CPU implementation using 192-dimensional ECAPA embeddings. Human preference and character identity require separate evaluation.
+
+## Test installation on a fresh machine
+
+Transfer only the setup executable to a fresh Windows 11 x64 standard-user system with supported Intel drivers. Disconnect networking, install to an empty path containing spaces and Chinese characters, and generate and export the three phrases in `tools/check_http.py`. Enable HTTP and record `/devices` before and after a request. Test CPU mode on a machine without accelerators. Leave an exported WAV in the install folder, run its uninstaller and verify the export survives. Record the driver versions, cache growth and peak memory. The current round trips were on the development host.
+
+## Prepare a separately authorized fixed voice
+
+A prepared pack contains `files.json`, `voice/manifest.json`, graph and weight files, the matching fixed reference WAV/transcript and notices. Supported profile IDs are `formant` and `mambo`, model family GPT-SoVITS v2. The Mambo producer must verify the actor or rightsholder's grant for the recording and the checkpoint and include that record under `voice/RIGHTS.txt` before assembling the inventory. SHA-256 checks verify bytes. They do not establish permission. A change to the reference requires regenerating its derived codes, features and acoustic style.
+
+To export an existing reviewed, staged pack without application binaries, run `python tools/export_voice.py dist/EasyManbo artifacts/voice-only`. In the application turn off HTTP, choose **更换音色…** and open the pack's `files.json`. Alternatively run `EasyManbo.exe --profile D:\path\to\files.json`. Selection applies to the current session. Opening the installed application's own `files.json` restores its default voice. Only the data directory is used from the chosen pack. Raw training checkpoints need offline conversion before this step.

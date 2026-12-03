@@ -8,3 +8,5 @@
 #define ID_HTTP 1007
 #define ID_PORT 1008
 #define ID_PROGRESS 1009
+#define ID_PROFILE 1010
+#define ID_VOICE_LABEL 1011
