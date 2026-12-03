@@ -87,6 +87,17 @@ def stage(dest, voice, encoder=None):
             shutil.copy2(ov.locate_file(file), notices / ("openvino-" + file.name))
     for source in (ROOT / "docs/notices").glob("*"):
         shutil.copy2(source, notices)
+    if spec["name"] == "mambo":
+        for relative in [
+            "README.md",
+            "README.en.md",
+            "docs/HTTP.md",
+            "docs/window.png",
+            "docs/voices/mambo.txt",
+        ]:
+            target = dest / relative
+            target.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copy2(ROOT / relative, target)
     rows = {}
     for f in sorted(dest.rglob("*")):
         if f.is_file():

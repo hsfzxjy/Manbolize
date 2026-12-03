@@ -6,11 +6,11 @@ This is a work queue, not a waterfall. Keep one usable path alive. Every milesto
 
 | Milestone | Result and change in direction |
 | --- | --- |
-| M00–M03 | Shipped a local fallback release candidate using native Genie v2, Win32 and same-process HTTP. The public Mambo app licenses did not clear the voice assets. |
+| M00–M03 | The owner authorized the public Mambo checkpoints and recording for this project. MamboTTS v1.2.1 now runs through both Win32 and HTTP with pinned assets, independent upstream comparisons and hardware evidence (E16). |
 | M01, M04–M05 | Independently ran the 20240821v2 reference. Corrected positional indices, input punctuation and fixed conditioning after comparisons on real Mandarin. Keep NPU RoBERTa, explicit FP32 GPU semantic encoding, CPU AR/VITS. CPU and both single-accelerator fallback paths passed. |
 | M06–M07 | Folded the reference prompt and acoustic style, measured complete packages. Preserve conservative weights for the installer. The smaller group-32 AR and W8 text encoder remain optional for listening review. Full encoder activation PTQ, per-row AR INT8 and all-layer text INT4 failed stage gates. |
 | M08–M09 | Portable, non-elevated installer, GUI export, loopback API, installer/uninstaller and recovery from a missing device plugin verified on the host. Clean-machine and subjective voice acceptance remain open. |
-| M10 | Native selection of prepared fixed v2 data packs passed with the synthetic fallback. Character-specific quality testing requires the rightsholder's grant and actual permitted assets. |
+| M10 | Mambo is the packaged default. The separate prepared fixed v2 pack picker remains available. E16–E17 record the Mambo speaker and transcription comparisons, native UI and shared rate controls. Human listening remains open. |
 
 Current artifacts, exact experiments and external gates are recorded in [STATE](../worklog/STATE.md) and [EXPERIMENTS](../worklog/EXPERIMENTS.md).
 

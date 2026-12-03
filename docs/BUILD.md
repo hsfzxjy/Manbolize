@@ -19,9 +19,7 @@ $py="$pwd/.venv/Scripts/python.exe"
 & $py -m pip install numpy==1.26.4 onnx==1.19.1 ml_dtypes==0.5.3 onnxruntime==1.32.0 openvino==2026.3.1 espeakng-loader==0.2.4 torch==2.3.0 psutil==5.9.8
 & $py -m pip install transformers==4.41.1 librosa==0.10.2.post1 scipy==1.13.1 torchmetrics==1.5.2 einops==0.8.1 cn2an==0.5.23 pypinyin==0.53.0 jieba-fast==0.53 opencc-python-reimplemented==0.1.7
 & $py tools/bootstrap.py --installer
-& $py tools/fetch_models.py
 & $py tools/reference_data.py
-& $py tools/prepare_voice.py
 ```
 
 The development model downloads are pinned by revision and digest. Interrupted downloads retain partial files. The dependency versions above reconstruct the tested environment. Rebuilding the development environment from zero on an independent Windows installation is pending.
@@ -32,6 +30,13 @@ The development model downloads are pinned by revision and digest. Interrupted d
 $ov=& $py -c "import pathlib,openvino;print(pathlib.Path(openvino.__file__).parent)"
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DOPENVINO_ROOT=$ov" "-DPython3_EXECUTABLE=$py"
 cmake --build build --config Release --target EasyManbo FreezeVoice StageGate -j 4
+```
+
+For the Mambo product, now follow [Rebuild the Mambo voice](MAMBO.md), then proceed to packaging below. To independently reproduce the historical **formant** comparison instead, run the following development commands.
+
+```powershell
+& $py tools/fetch_models.py
+& $py tools/prepare_voice.py
 & $py tools/fix_voice.py
 $env:PATH="$ov/libs;$pwd/build/Release;$env:PATH"
 build/Release/StageGate.exe artifacts/formant-fixed artifacts/encoder-captures
@@ -48,11 +53,11 @@ The graph capture checks require physical Intel GPU and NPU. The official refere
 ## Package and exercise
 
 ```powershell
-& $py tools/stage.py --name EasyManbo --voice artifacts/formant-v2
-& $py tools/distribute.py dist/EasyManbo
-& $py tools/run_candidate.py dist/EasyManbo artifacts/release-accept
-& $py tools/check_install.py dist/EasyManbo-Setup.exe dist/EasyManbo.zip
-& $py tools/benchmark.py dist/EasyManbo artifacts/route-bench
+& $py tools/stage.py --name EasyManbo-Mambo --voice artifacts/mambo-v2
+& $py tools/distribute.py dist/EasyManbo-Mambo
+& $py tools/run_candidate.py dist/EasyManbo-Mambo artifacts/mambo-release-accept
+& $py tools/check_install.py dist/EasyManbo-Mambo-Setup.exe dist/EasyManbo-Mambo.zip
+& $py tools/benchmark.py dist/EasyManbo-Mambo artifacts/mambo-routes
 ```
 
 The per-user installer and portable ZIP use the same verified staged inventory. All inference assets are included. The benchmark uses a sanitized PATH and launches one route at a time. To check one-device failure handling, it omits one plugin from its own separate hardlinked test directory. Three repetitions of each short phrase and one longer passage are recorded per route.
