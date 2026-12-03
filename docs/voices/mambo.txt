@@ -1,0 +1,14 @@
+Mambo fixed-voice profile for EasyManbo
+
+On 2026-12-03 the project owner explicitly confirmed that the publicly available Mambo checkpoints and recordings are authorized for use in this project and directed their integration. This local build converts the following files and includes the matching reference recording. Permissions for use outside this project or public redistribution remain unspecified.
+
+Source: Tsukimisaka/MamboTTS, v1.2.1 full release, asset 544207515
+https://github.com/Tsukimisaka/MamboTTS/releases/tag/v1.2.1
+Archive SHA-256: 8c4e67356a34a347628deeb99680db16ab5daf8f3321cf6e4cd97ebbcdd8bbe3
+manbo-e10.ckpt: 426ac73fe84a8597f60254fe915830f0c3e2412ee41df9d09899911b08911df4
+manbo_e8_s168.pth: 80668f169f2c12912adcbbaf5476591b1bff2e35a7f72bc05822baaec1b88073
+refer.wav: 8e9c9363e3abc02486012b3c889dc73540aebf044019de4426266c19099658c3
+Reference transcript from the release engine_contract.py:
+大家好，欢迎来到我的频道，今天给大家分享一个有趣的内容
+
+The upstream application uses the MIT license for its code. The Mambo model and recording retain their separate rights. The owner's confirmation is the basis for project use. The conversion and packaging commands are in docs/MAMBO.md in the EasyManbo source repository.

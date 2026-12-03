@@ -9,7 +9,7 @@ import onnx
 import onnxruntime as ort
 from onnx import helper, numpy_helper
 
-from quantize_encoder import ROOT, feed
+from quantize_encoder import CAPTURES, ROOT, feed
 
 BASE = ROOT / "artifacts/formant-fixed"
 OUT = ROOT / "artifacts/formant-aligned"
@@ -23,18 +23,24 @@ def zero_based(graph, name):
     matches[0].attribute.append(helper.make_attribute("exclusive", 1))
 
 
-def build():
+def build(
+    base=BASE,
+    out=OUT,
+    oracle=ORACLE,
+    native_oracle=ROOT / "artifacts/reference-native-front",
+    captures=CAPTURES,
+):
     # The source is the strict official model output for this exact, immutable reference.
-    prompt = np.load(ORACLE / "prompt.npy")
-    ssl = np.load(ORACLE / "ssl.npy")
-    src = BASE / "models/t2s_encoder_fp32.onnx"
+    prompt = np.load(oracle / "prompt.npy")
+    ssl = np.load(oracle / "ssl.npy")
+    src = base / "models/t2s_encoder_fp32.onnx"
     cpu = ort.InferenceSession(str(src), providers=["CPUExecutionProvider"])
-    original = feed(3)
+    original = feed(3, captures)
     _, actual = cpu.run(["x", "prompts"], dict(original, ssl_content=ssl))
     np.testing.assert_array_equal(actual, prompt)
-    OUT.mkdir(exist_ok=False)
+    out.mkdir(exist_ok=False)
     shutil.copytree(
-        BASE, OUT, dirs_exist_ok=True, ignore=shutil.ignore_patterns("t2s_encoder_fp32.bin")
+        base, out, dirs_exist_ok=True, ignore=shutil.ignore_patterns("t2s_encoder_fp32.bin")
     )
     graph = onnx.load(src)
     onnx.external_data_helper.convert_model_from_external_data(graph)
@@ -56,17 +62,17 @@ def build():
     graph.graph.node.append(helper.make_node("Identity", ["fixed_prompt"], ["prompts"]))
     # Preserve the upstream fixed engine's input ABI; it still calls both stages.
     onnx.checker.check_model(graph)
-    dst = OUT / "models" / src.name
+    dst = out / "models" / src.name
     onnx.save(graph, dst)
     session = ort.InferenceSession(str(dst), providers=["CPUExecutionProvider"])
     for i in range(3):
-        found, codes = session.run(["x", "prompts"], feed(i + 3))
-        ref = np.load(ROOT / f"artifacts/reference-native-front/encoder-{i}.npy")
+        found, codes = session.run(["x", "prompts"], feed(i + 3, captures))
+        ref = np.load(native_oracle / f"encoder-{i}.npy")
         error = np.linalg.norm(found - ref) / np.linalg.norm(ref)
         assert error < 0.00001, error
         np.testing.assert_array_equal(codes, prompt)
         print("text and prompt", i, float(error), flush=True)
-    hu = OUT / "models/chinese-hubert-base.onnx"
+    hu = out / "models/chinese-hubert-base.onnx"
     model = onnx.load(hu)
     # No reference features are read after folding the verified 141 integer codes.
     del model.graph.initializer[:]
@@ -76,14 +82,14 @@ def build():
     model.graph.output[0].type.tensor_type.shape.dim[2].dim_value = 1
     onnx.save(model, hu)
     for file in ["t2s_first_stage_decoder_fp32.onnx", "t2s_stage_decoder_fp32.onnx"]:
-        p = OUT / "models" / file
+        p = out / "models" / file
         model = onnx.load(p, load_external_data=False)
         zero_based(model.graph, PREFIX)
         onnx.save(model, p)
-    manifest = OUT / "manifest.json"
+    manifest = out / "manifest.json"
     obj = json.loads(manifest.read_text(encoding="utf-8"))
     for row in obj["models"]:
-        with (OUT / row["file"]).open("rb") as f:
+        with (out / row["file"]).open("rb") as f:
             row["sha256"] = hashlib.file_digest(f, "sha256").hexdigest()
     manifest.write_text(json.dumps(obj, indent=2) + "\n", encoding="utf-8")
 

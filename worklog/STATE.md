@@ -1,12 +1,8 @@
 # Current state
 
-Release candidate: dist/EasyManbo-Setup.exe and dist/EasyManbo.zip. Canonical fixed GPT-SoVITS v2 fallback, Win32 GUI, same-process loopback API, per-user installer, optional local fixed-profile picker. E15 records hashes and setup evidence. No external publish. The older Preview and v2 candidate snapshots are preserved.
+1. **Mambo integration passed locally.** Project-authorized v1.2.1 checkpoints and reference are integrated in artifacts/mambo-v2. E16 records upstream verification, real GPU/NPU execution, quality measurements and real GUI/HTTP WAVs. Pilot staging lives in dist/EasyManbo-Mambo-Pilot until final cleanup.
+2. **In progress — desktop polish and shared speed.** Integrate pinned native Sonic (pitch-preserving tempo, bypass at 1×). Implement and exercise the native speed selector, text count, duration, stop/play, invalid speed handling and real HTTP speeds.
+3. **Pending — guest guides.** Chinese README.md and English README.en.md. Update API and build docs to match the tested Mambo edition.
+4. **Pending — dist cleanup.** Old E15 fallback setup must be preserved under artifacts. Remove only verified generated candidates, keep latest tested Mambo installer and portable archive. Audit sizes and installed files before cleanup.
 
-PASS on the physical Core Ultra 5 125H: GUI generation/cancel/play command/export, HTTP speech and validation, shared engine, Intel GPU/NPU counters, upstream stage parity, repeated CPU/GPU/NPU routes and one-device fallback, Unicode install/picker paths, uninstall retaining user data. E12–E15 link the raw measurements. Compact portable ZIP (472,576,270 bytes) remains optional because one holdout sentence transcribed worse. Listening kit: artifacts/listening-v2-compact/听评.md.
-
-External acceptance still required:
-1. A rightsholder-approved Mambo checkpoint/recording source, permitted conversion/use/redistribution scope and matching transcript. The local pack selection route is tested with the fallback only.
-2. Blind human listening for pronunciation, timbre and prosody. Three-sentence ASR and speaker embeddings do not resolve this.
-3. Independent offline standard-user install on clean Windows with target drivers, driver cache deltas and audible playback. The host has no accessible clean VM. Energy measurement is pending instrumentation.
-
-Resume by reconciling git status, dist and artifacts with E15. Reproduce with docs/BUILD.md and docs/HTTP.md. The next valuable experiment is to run the same gates on a newly authorized voice or an independent machine. No persistent service or background run is required.
+Source, builds, model caches, trials and output stay in this checkout. Resume from ordered list, Git and actual artifacts. Project use of the voice is authorized. General redistribution rights were not specified. Outstanding external acceptance: blind listening and clean offline Windows install on another machine; driver-level cache growth, energy and audible playback not independently measured.

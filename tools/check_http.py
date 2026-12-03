@@ -3,6 +3,7 @@
 import argparse
 import concurrent.futures
 import http.client
+from functools import partial
 import io
 import json
 import time
@@ -31,8 +32,8 @@ def request(port, method, path, data=None, headers=None):
         c.close()
 
 
-def payload(text):
-    return {"model": "gpt-sovits", "voice": "formant", "input": text}
+def payload(text, voice="formant"):
+    return {"model": "gpt-sovits", "voice": voice, "input": text}
 
 
 def measure(audio):
@@ -45,27 +46,30 @@ def measure(audio):
     )
 
 
-def check(port, out):
+def check(port, out, voice="formant"):
+    body_for = partial(payload, voice=voice)
     out.mkdir(parents=True, exist_ok=True)
     for path in ["health", "v1/models", "v1/voices", "devices"]:
         status, _, body = request(port, "GET", "/" + path)
         assert status == 200, (path, status, body)
+        if path == "v1/voices":
+            assert [v["id"] for v in json.loads(body)["voices"] if v["available"]] == [voice]
         print(path, json.loads(body), flush=True)
     path = "/v1/audio/speech"
     tests = [
         (b"{", {}, 400),
         (b"\xff", {}, 400),
         ({}, {}, 400),
-        (payload(" "), {}, 400),
-        (payload("你好") | {"model": "other"}, {}, 404),
-        (payload("你好") | {"voice": "other"}, {}, 404),
-        (payload("你好") | {"speed": 1.5}, {}, 400),
-        (payload("你好") | {"response_format": "mp3"}, {}, 400),
-        (payload("你好"), {"Content-Type": "text/plain"}, 415),
-        (payload("很" * 501), {}, 413),
+        (body_for(" "), {}, 400),
+        (body_for("你好") | {"model": "other"}, {}, 404),
+        (body_for("你好") | {"voice": "other"}, {}, 404),
+        (body_for("你好") | {"speed": 1.5}, {}, 400),
+        (body_for("你好") | {"response_format": "mp3"}, {}, 400),
+        (body_for("你好"), {"Content-Type": "text/plain"}, 415),
+        (body_for("很" * 501), {}, 413),
         (b"x" * 8300, {}, 413),
-        (payload("你好"), {"Host": "example.invalid"}, 403),
-        (payload("你好"), {"Origin": "https://example.invalid"}, 403),
+        (body_for("你好"), {"Host": "example.invalid"}, 403),
+        (body_for("你好"), {"Origin": "https://example.invalid"}, 403),
     ]
     for data, headers, expected in tests:
         status, _, body = request(port, "POST", path, data, headers)
@@ -75,7 +79,7 @@ def check(port, out):
     rows = []
     for index, text in enumerate(TEXTS):
         start = time.perf_counter()
-        status, kind, audio = request(port, "POST", path, payload(text))
+        status, kind, audio = request(port, "POST", path, body_for(text))
         assert status == 200 and kind == "audio/wav", (status, audio[:200])
         meta = measure(audio)
         meta.update(text=text, wall_s=time.perf_counter() - start)
@@ -84,7 +88,9 @@ def check(port, out):
         rows.append(meta)
         print(meta, flush=True)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        replies = list(pool.map(lambda _: request(port, "POST", path, payload(TEXTS[2])), range(2)))
+        replies = list(
+            pool.map(lambda _: request(port, "POST", path, body_for(TEXTS[2])), range(2))
+        )
     assert sorted(r[0] for r in replies) == [200, 429], [r[0] for r in replies]
     (out / "report.json").write_text(
         json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -96,5 +102,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=9880)
     p.add_argument("--out", type=Path, default=ROOT / "artifacts/http")
+    p.add_argument("--voice", default="formant")
     args = p.parse_args()
-    check(args.port, args.out)
+    check(args.port, args.out, args.voice)

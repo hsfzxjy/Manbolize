@@ -1,6 +1,7 @@
 """Exercise the real Win32 dialog, cancel, export and GUI/API contention on Windows."""
 
 import argparse
+import json
 import ctypes as c
 from ctypes import wintypes as w
 import os
@@ -90,11 +91,15 @@ def main(exe, out, port, intel):
             click(1007)
             wait(lambda: not enabled(1008))
             assert request(port, "GET", "/health")[0] == 200
+            voice = json.loads((exe.parent / "voice/manifest.json").read_text(encoding="utf-8"))[
+                "name"
+            ]
+            assert json.loads(request(port, "GET", "/v1/voices")[2])["voices"][0]["id"] == voice
             # Keep a real long request running, observe API contention and cancel from the GUI.
             set_text(item(1001), TEXTS[2] * 10)
             click(1002)
             wait(lambda: enabled(1003))
-            assert request(port, "POST", "/v1/audio/speech", payload(TEXTS[0]))[0] == 429
+            assert request(port, "POST", "/v1/audio/speech", payload(TEXTS[0], voice))[0] == 429
             click(1003)
             wait(lambda: enabled(1002))
             set_text(item(1001), TEXTS[0])
@@ -123,7 +128,9 @@ def main(exe, out, port, intel):
             print("GUI export", measure(out.read_bytes()), flush=True)
             click(1004)
             with ThreadPoolExecutor(1) as pool:
-                future = pool.submit(request, port, "POST", "/v1/audio/speech", payload(TEXTS[1]))
+                future = pool.submit(
+                    request, port, "POST", "/v1/audio/speech", payload(TEXTS[1], voice)
+                )
                 assert future.result()[0] == 200
             print(
                 "PASS GUI cancellation, shared engine, WAV export, playback command, concurrent API",

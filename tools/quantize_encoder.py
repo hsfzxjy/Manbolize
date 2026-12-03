@@ -15,16 +15,17 @@ SOURCE = MODELS / "t2s_encoder_fp32.onnx"
 CAPTURES = ROOT / "artifacts/encoder-captures"
 
 
-def tensor(index, name):
-    folder = CAPTURES / str(index)
+def tensor(index, name, captures=CAPTURES):
+    folder = captures / str(index)
     shape = tuple(map(int, (folder / (name + ".shape")).read_text().split()))
     dtype = "<i8" if name.endswith("_seq") or name == "prompts" else "<f4"
     return np.fromfile(folder / (name + ".bin"), dtype=dtype).reshape(shape)
 
 
-def feed(index):
+def feed(index, captures=CAPTURES):
     return {
-        n: tensor(index, n) for n in ("ssl_content", "ref_seq", "ref_bert", "text_seq", "text_bert")
+        n: tensor(index, n, captures)
+        for n in ("ssl_content", "ref_seq", "ref_bert", "text_seq", "text_bert")
     }
 
 

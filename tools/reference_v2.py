@@ -13,7 +13,7 @@ import zipfile
 
 from check_http import TEXTS, measure
 from fetch_models import FILES, ROOT
-from quantize_encoder import tensor
+from quantize_encoder import CAPTURES, tensor
 
 CACHE = ROOT / ".cache"
 MODELS = CACHE / "models"
@@ -65,7 +65,7 @@ def official_text():
     return features
 
 
-def run(native_front):
+def run(native_front, *, reference=REF, checkpoints=None, out=None, captures=CAPTURES):
     import librosa
     import numpy as np
     import torch
@@ -80,9 +80,10 @@ def run(native_front):
         == "a7e38f93f1ad8d263093ca26ce0dea3fb7080ea2"
     )
     torch.set_num_threads(4)
-    out = ROOT / "artifacts" / ("reference-native-front" if native_front else "reference")
+    out = out or ROOT / "artifacts" / ("reference-native-front" if native_front else "reference")
     out.mkdir(exist_ok=True)
-    s1, s2 = [torch.load(MODELS / e[1], map_location="cpu", weights_only=True) for e in FILES[:2]]
+    checkpoints = checkpoints or [MODELS / e[1] for e in FILES[:2]]
+    s1, s2 = [torch.load(p, map_location="cpu", weights_only=True) for p in checkpoints]
     gpt = Text2SemanticDecoder(s1["config"]).eval()
     gpt.load_state_dict({k.removeprefix("model."): v for k, v in s1["weight"].items()})
     config = s2["config"]
@@ -111,10 +112,10 @@ def run(native_front):
         if conv + new in hubert.state_dict():
             ssl_weights[conv + new] = ssl_weights.pop(conv + suffix)
     hubert.load_state_dict(ssl_weights, strict=True)
-    signal, _ = librosa.load(REF, sr=16000)
+    signal, _ = librosa.load(reference, sr=16000)
     silence = np.zeros(int(0.3 * sr), dtype=np.float32)
     pcm = subprocess.check_output(
-        ["ffmpeg", "-v", "error", "-i", REF, "-f", "f32le", "-ac", "1", "-ar", str(sr), "-"]
+        ["ffmpeg", "-v", "error", "-i", reference, "-f", "f32le", "-ac", "1", "-ar", str(sr), "-"]
     )
     spec = spectrogram_torch(
         torch.from_numpy(np.frombuffer(pcm, dtype="<f4").copy())[None],
@@ -133,7 +134,7 @@ def run(native_front):
         mask = torch.ones_like(spec[:, :1])
         np.save(out / "style.npy", vits.ref_enc(spec[:, :704] * mask, mask).numpy())
         np.save(out / "ref_audio.npy", np.frombuffer(pcm, dtype="<f4").reshape(1, -1))
-        native_codes = torch.from_numpy(tensor(3, "prompts"))
+        native_codes = torch.from_numpy(tensor(3, "prompts", captures))
         print(
             "Upstream/native conditioning shape",
             list(prompt.shape),
@@ -142,7 +143,10 @@ def run(native_front):
         )
         features = None if native_front else official_text()
         if features:
-            refids, refbert, _ = features(REF.with_suffix(".txt").read_text(encoding="utf-8"))
+            prompt_text = reference.with_suffix(".txt").read_text(encoding="utf-8").strip()
+            if prompt_text[-1] not in "，。？！,.?!~:：—…":
+                prompt_text += "。"
+            refids, refbert, _ = features(prompt_text)
             np.save(out / "ref_seq.npy", refids.numpy())
             np.save(out / "ref_bert.npy", refbert.numpy())
         rows = []
@@ -151,7 +155,7 @@ def run(native_front):
             begin = time.perf_counter()
 
             def captured(name):
-                return torch.from_numpy(tensor(i + 3, name))
+                return torch.from_numpy(tensor(i + 3, name, captures))
 
             if features:
                 ids, bert, norm = features(text)

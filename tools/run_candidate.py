@@ -59,13 +59,14 @@ def server(root, out, mode):
 
 
 def run(root, out, mode):
+    voice = json.loads((root / "voice/manifest.json").read_text(encoding="utf-8"))["name"]
     before = snapshot(root)
     out.mkdir(parents=True, exist_ok=True)
     with server(root, out, mode) as (port, process, cold):
         initial = json.loads(request(port, "GET", "/devices")[2])
-        check(port, out)
+        check(port, out, voice)
         for index, text in enumerate(["今天是2026年12月2日。", "欢迎使用 Intel 电脑。", "好！"]):
-            status, _, audio = request(port, "POST", "/v1/audio/speech", payload(text))
+            status, _, audio = request(port, "POST", "/v1/audio/speech", payload(text, voice))
             assert status == 200, (text, status, audio[:200])
             print("edge", text, measure(audio), flush=True)
             (out / f"edge-{index}.wav").write_bytes(audio)

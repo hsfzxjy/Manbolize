@@ -41,7 +41,7 @@ def reference(folder):
     (folder / "prompt.txt").write_text(REFERENCE, encoding="utf-8")
 
 
-def convert(folder):
+def convert(folder, ckpt, pth):
     source = CACHE / "converter"
     pin = subprocess.check_output(
         ["git", "-C", str(source), "rev-parse", "HEAD"], text=True
@@ -56,8 +56,7 @@ def convert(folder):
 
     graph = src / "Data/v2/Models"
     keys = src / "Data/v2/Keys"
-    ckpt, pth = [MODELS / entry[1] for entry in FILES[:2]]
-    tmp = CACHE / "conversion"
+    tmp = folder.parent / (folder.name + "-conversion")
     tmp.mkdir(exist_ok=True)
     T2SModelConverter(
         ckpt,
@@ -73,13 +72,7 @@ def convert(folder):
     EncoderConverter(ckpt, pth, graph / "t2s_encoder_fp32.onnx", str(folder)).run_full_process()
 
 
-if __name__ == "__main__":
-    for item in FILES[:2]:
-        fetch(item)
-    folder = CACHE / "v2-export"
-    folder.mkdir(exist_ok=True)
-    reference(folder)
-    convert(folder)
+def assemble(folder, name, out):
     for item in FILES[2:]:
         fetch(item)
     native = CACHE / "genie"
@@ -88,7 +81,7 @@ if __name__ == "__main__":
             sys.executable,
             native / "tools/deploy/make_voice_package.py",
             "--name",
-            "formant",
+            name,
             "--tts-models",
             folder,
             "--weights",
@@ -106,10 +99,20 @@ if __name__ == "__main__":
             "--reference-text",
             folder / "prompt.txt",
             "--output",
-            OUT,
+            out,
         ],
         check=True,
     )
     from bert import adapt
 
-    adapt(OUT)
+    adapt(out)
+
+
+if __name__ == "__main__":
+    for item in FILES[:2]:
+        fetch(item)
+    folder = CACHE / "v2-export"
+    folder.mkdir(exist_ok=True)
+    reference(folder)
+    convert(folder, *(MODELS / entry[1] for entry in FILES[:2]))
+    assemble(folder, "formant", OUT)

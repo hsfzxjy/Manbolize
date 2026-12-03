@@ -101,7 +101,7 @@ def stage(dest, voice, encoder=None):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--name", default="EasyManbo")
-    p.add_argument("--voice", type=Path, default=ROOT / "artifacts/formant")
+    p.add_argument("--voice", type=Path, default=ROOT / "artifacts/mambo-v2")
     p.add_argument("--encoder", type=Path, help="Experimental replacement RoBERTa ONNX")
     args = p.parse_args()
     if Path(args.name).name != args.name or args.name in (".", ".."):

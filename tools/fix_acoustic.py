@@ -65,20 +65,20 @@ def compare(candidate, expected):
     return rel
 
 
-def build():
-    src = ALIGNED / "models/vits_fp32.onnx"
+def build(aligned=ALIGNED, dest=DEST, oracle=ORACLE, report=ROOT / "artifacts/acoustic-gate.json"):
+    src = aligned / "models/vits_fp32.onnx"
     packed = src.with_suffix(".bin").read_bytes()
 
     def load():
         return onnx.load(src, load_external_data=False)
 
-    style = np.load(ORACLE / "style.npy")
-    audio = np.load(ORACLE / "ref_audio.npy")
-    rows = json.loads((ORACLE / "report.json").read_text(encoding="utf-8"))
+    style = np.load(oracle / "style.npy")
+    audio = np.load(oracle / "ref_audio.npy")
+    rows = json.loads((oracle / "report.json").read_text(encoding="utf-8"))
     feeds = [
         dict(
             text_seq=np.array([row["phones"]], dtype=np.int64),
-            pred_semantic=np.load(ORACLE / f"semantic-{i}.npy"),
+            pred_semantic=np.load(oracle / f"semantic-{i}.npy"),
             ref_audio=audio,
         )
         for i, row in enumerate(rows)
@@ -96,7 +96,7 @@ def build():
     for i, feed in enumerate(feeds):
         before = original.run(None, feed)
         after = fixed.run(None, feed)
-        refs = [np.load(ORACLE / f"{name}-{i}.npy") for name in ("mean", "logscale")]
+        refs = [np.load(oracle / f"{name}-{i}.npy") for name in ("mean", "logscale")]
         metrics.append(
             dict(
                 style_l2=compare(before[0], style),
@@ -104,13 +104,12 @@ def build():
                 prior_after=[compare(a, b) for a, b in zip(after, refs)],
             )
         )
-    report = ROOT / "artifacts/acoustic-gate.json"
     report.write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     print(metrics, flush=True)
     assert all(max(row["prior_after"]) < 0.025 for row in metrics), "Acoustic gate failed"
-    DEST.mkdir(exist_ok=False)
-    shutil.copytree(ALIGNED, DEST, dirs_exist_ok=True, ignore=shutil.ignore_patterns("vits_fp32.*"))
-    dst = DEST / "models" / src.name
+    dest.mkdir(exist_ok=False)
+    shutil.copytree(aligned, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns("vits_fp32.*"))
+    dst = dest / "models" / src.name
     with dst.with_suffix(".bin").open("wb") as file:
         for w in model.graph.initializer:
             if w.data_location != TensorProto.EXTERNAL:
@@ -120,16 +119,16 @@ def build():
             ext["offset"].value = str(file.tell() * 2)
             file.write(packed[offset : offset + length])
     onnx.save(model, dst)
-    manifest = DEST / "manifest.json"
+    manifest = dest / "manifest.json"
     obj = json.loads(manifest.read_text(encoding="utf-8"))
-    enc = DEST / "models/t2s_encoder_fp32.onnx"
+    enc = dest / "models/t2s_encoder_fp32.onnx"
     graph = onnx.load(enc)
     for name in ("ref_seq", "ref_bert"):
         # One tone on the repeated word 慢慢 differs between the two text frontends.
         # Use the official expansion of this immutable prompt for every target.
         fixed_name = "fixed_" + name
         graph.graph.initializer.append(
-            numpy_helper.from_array(np.load(ORACLE / (name + ".npy")), fixed_name)
+            numpy_helper.from_array(np.load(oracle / (name + ".npy")), fixed_name)
         )
         for node in graph.graph.node:
             for i, src_name in enumerate(node.input):

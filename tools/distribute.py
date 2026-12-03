@@ -44,6 +44,7 @@ def package(stage, zip_only):
             ),
             encoding="utf-8-sig",
         )
+        voice = json.loads((stage / "voice/manifest.json").read_text(encoding="utf-8"))["name"]
         setup = stage.parent / (stage.name + "-Setup.exe")
         subprocess.run(
             [
@@ -51,6 +52,7 @@ def package(stage, zip_only):
                 "/V2",
                 "/INPUTCHARSET",
                 "UTF8",
+                *(["/DMAMBO"] if voice == "mambo" else []),
                 f"/DPACKAGE={stage}",
                 f"/DOWNED={dest}",
                 f"/DOUTPUT={setup}",

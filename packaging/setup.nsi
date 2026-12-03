@@ -3,9 +3,14 @@ RequestExecutionLevel user
 SetCompressor /FINAL zlib
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
-Name "EasyManbo 本地语音（预览版）"
 OutFile "${OUTPUT}"
+!ifdef MAMBO
+Name "EasyManbo 曼波本地语音"
+InstallDir "$LOCALAPPDATA\EasyManbo\Mambo"
+!else
+Name "EasyManbo 本地语音（预览版）"
 InstallDir "$LOCALAPPDATA\EasyManbo\Preview"
+!endif
 ShowInstDetails nevershow
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
