@@ -14,3 +14,5 @@ Promote the reference-aligned conservative profile as the installation default. 
 
 Mambo distribution uses the paired public v1.2.1 checkpoints and original recording under the owner's project authorization. Retain the validated high-precision Mambo profile until lower-precision variants pass Mambo-specific quality review. Variable rate is a pitch-preserving PCM tempo change via native Sonic, with a direct PCM path at 1×. No end-user dependency was added.
 Retain the E23 high-precision Mambo encoder. The W8 profile saved about 281 MB in the ZIP and reproduced 10/11 seeded WAVs exactly, but missed the preregistered gate on the held-out multi-segment passage. Keep W8 local for blinded listening.
+
+Keep zlib for the per-user installer and Deflate for the portable ZIP. Solid LZMA saved 29,628,660 bytes on the trial installer, but added 101 seconds to installation on the Core Ultra 5 125H. The measured increase exceeded the 20-second allowance. Both installers passed the 54-file hash check.

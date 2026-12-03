@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import socket
 import subprocess
 import tempfile
 import time
@@ -39,7 +40,10 @@ def check(setup, archive):
         "installed_bytes": sum(f.stat().st_size for f in target.rglob("*") if f.is_file()),
     }
     user_file = target / "我的录音.wav"
-    check_gui(target / "EasyManbo.exe", user_file, 19885, True)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    check_gui(target / "EasyManbo.exe", user_file, port, True)
     with user_file.open("rb") as stream:
         expected = digest(stream)
     refused = subprocess.run(install, env=env, timeout=60)

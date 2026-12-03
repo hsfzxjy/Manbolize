@@ -105,3 +105,23 @@ E23 also passed the actual GUI picker from the Mambo release to the prior Unicod
 
 ## E24 — Independent Mambo W8 holdout and release decision
 The W8 conversion rebuilt directly from Mambo produced exactly the tested SHA-256 fc4ddd29ebb362b234d7e038c1ae413bc485987e5347d080b7717e862dde9682 (300,464,232 bytes vs 598,973,843). At seed 4177, four additional polyphonic, date, mixed Latin and very short WAVs were byte-identical; the long multi-segment passage differed. Overall 10/11 equal. Long conservative/W8 durations were 10.14/10.06 s; same-text ECAPA .9904; Whisper-small raw edits 10/12. Some mistakes are homophones, so these are ASR readings rather than human judgments. Both encoders preserved exact target phonemes/prompt codes; W8 maximum complete encoder error .00593. Its real shared HTTP path completed 11 NPU, 9 GPU, no fallback. The compact local evaluation ZIP is artifacts/mambo-canonical-w8.zip, 530,364,386 bytes. The predeclared equivalence criterion failed on the long sample, so E23 stays the release. Evaluate the different audio blind using artifacts/mambo-w8-listening/听评.md (pair 5). Reproduction in docs/BUILD.md. Published application remains offline and contains no QA or development dependencies. No remote release was made.
+
+## E25 — Mambo route and fallback acceptance on the release binary
+Ran tools/benchmark.py dist/EasyManbo-Mambo artifacts/mambo-release-routes --repeats 1. The three short phrases and one multi-segment passage completed on all four routes. Median short-phrase RTF was 3.40 on CPU, 3.02 on GPU+NPU, 3.53 with the NPU plugin omitted and 3.45 with the GPU plugin omitted. These are three utterances per route on one machine, one sample per phrase. The full Intel route took 27.46 s for 13.01 s of speech, with 8 NPU calls, 7 GPU calls, zero CPU-only requests and no fallback across the run. CPU-only recorded four CPU-only requests and zero GPU/NPU calls. The single-plugin trials produced valid WAVs and the expected missing-device diagnostic. Stage ownership is sequential. See artifacts/mambo-release-routes/{cpu,intel,gpu,npu}/summary.json. The release README PowerShell request produced 2.031 s at 1.10× and independently advanced both device counters (artifacts/mambo-final-docs.log).
+
+## E26 — Installer compression and guest guide refresh
+
+On the same Core Ultra 5 125H, installing the E23 zlib setup took 8.85 seconds. The solid LZMA trial took 110.03 seconds and reduced the download from 809,479,247 to 779,850,587 bytes. Both silent installs matched all 54 files against their portable ZIPs. The LZMA installer also passed the installed GUI, playback and uninstall checks. Its 101.17-second increase exceeded the 20-second allowance, so the final package uses zlib. See `artifacts/lossless-setup/timings.json` and `install.log` in that directory. To repeat the timing trial with the preserved inputs, run `.venv/Scripts/python.exe artifacts/lossless-setup/measure.py` (see the input paths in that script).
+
+The final release updates the Chinese and English guides with the default installation folder and portable archive size. Comparing all inventory keys and SHA-256 values to E23 found changes only to the two guides. Both staged guides matched the repository copies. The package inventory itself was regenerated. The app, voice and runtime from E23–E25 are byte-identical.
+
+To rebuild from source in a fresh workspace, follow `docs/BUILD.md` and `docs/MAMBO.md` for dependencies and voice conversion. Then run with the development Python:
+
+```powershell
+$py = ".venv/Scripts/python.exe"
+& $py tools/stage.py --name EasyManbo-Mambo --voice artifacts/mambo-reference-voice
+& $py tools/distribute.py dist/EasyManbo-Mambo
+& $py tools/check_install.py dist/EasyManbo-Mambo-Setup.exe dist/EasyManbo-Mambo.zip
+```
+
+Final zlib setup 809,479,448 bytes (SHA-256 `4c615e47d364cc92ae29d70440a073cdee7b9946cc575c2db20ba934fec9e5d7`), ZIP 811,308,717 bytes (`16fcc7ada39c70ba68f72d889c6f22dc5a028e07f9831b55daaed0c2dbdba2d4`). Installed size 946,030,540 bytes. Setup matched all 54 files, produced a 1.721-second 1.25× GUI export, started playback, passed cancellation and concurrent HTTP checks, refused reinstall into an occupied folder (exit 2) and preserved the exported WAV on uninstall. Evidence in `artifacts/mambo-guide-install.log` and `artifacts/安装 验证 ltt42j1s/result.json`. Moved the three verified outputs into dist and archived E23 under `artifacts/release-e23`.

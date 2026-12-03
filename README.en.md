@@ -6,7 +6,9 @@ EasyManbo reads Mandarin text aloud in the Mambo voice on Windows 11 x64. Previe
 
 ## Install and make your first recording
 
-1. Open **EasyManbo-Mambo-Setup.exe**, choose an empty folder and launch the app from the final installer screen. Setup installs for the current user. For the portable edition, fully extract **EasyManbo-Mambo.zip** and open **EasyManbo.exe** from the extracted folder. The download is about 810 MB and the installed files occupy about 946 MB. Allow room for both if keeping the archive.
+The project delivery folder, `dist`, contains the installer and portable ZIP. To reopen an installed copy, start `EasyManbo.exe` from the folder you selected. The default is `%LOCALAPPDATA%\EasyManbo\Mambo`.
+
+1. Open **EasyManbo-Mambo-Setup.exe**, choose an empty folder and launch the app from the final installer screen. Setup installs for the current user. For the portable edition, fully extract **EasyManbo-Mambo.zip** and open **EasyManbo.exe** from the extracted folder. The portable ZIP is about 811 MB and the extracted or installed files occupy about 946 MB. Allow room for both if keeping the archive.
 2. Wait for **曼波 Mambo** and **就绪** (ready). Opening the app verifies and loads the voice. This took about 14–18 seconds on the tested PC. Enter **清晨，河边的雾散了。** in the text box, leave the speed at **1.00 ×** and click **生成语音** (generate).
 3. When generation finishes, the duration and speed appear below the editor. Click **播放** to listen, click again to stop, or choose **保存 WAV** to save the recording.
 

@@ -1,10 +1,31 @@
-# Current state
+# Current release candidate
 
-**Release** — All four owner deliverables are implemented. dist contains the tested Mambo installer, portable ZIP and unpacked app. E23 is the current release: authorized Mambo v1.2.1 source, repaired sampler and waveform-token boundaries, native editor, shared speed 0.75–1.50×, bilingual guest guides, cleaned dist. Setup 809,479,247 bytes, SHA-256 d2c1c21e09fd3c8f97f6e98f858a69927bbb06abce7fb59859c08c7f1db0624b. Prior tested versions are under artifacts/release-e19 and artifacts/baseline-formant. No external publication.
+All four owner requests are complete locally. `dist/` holds the Mambo per-user installer, portable ZIP and unpacked app. Use the installer or run `dist/EasyManbo-Mambo/EasyManbo.exe`. Build and conversion instructions are in [BUILD.md](../docs/BUILD.md) and [MAMBO.md](../docs/MAMBO.md).
 
-**Reproduce** — Follow docs/BUILD.md and docs/MAMBO.md. E16–E23 in worklog/EXPERIMENTS.md identify the source digests, graph/physical checks, installer round trips and quality evidence. docs/HTTP.md describes the active service. Mambo-canonical-http contains the conservative native WAVs. Release checkout and all artifacts remain local.
+| Deliverable | Verified result |
+| --- | --- |
+| Mambo integration | Pinned MamboTTS v1.2.1 checkpoint pair and matching recording, with hashes and project-use authorization in [the voice record](../docs/voices/mambo.txt). Native GPT-SoVITS v2 output was compared against the independent upstream render and stage tensors. |
+| GUI and HTTP | Native Chinese Windows editor, playback and stop, WAV export, cancellation and shared pitch-preserving speed (0.75–1.50×). Actual GUI and loopback HTTP tests passed. [API contract](../docs/HTTP.md) |
+| Guest guides | [中文](../README.md) and [English](../README.en.md) are included in the installer and ZIP with the screenshot and sample PowerShell request. The request generated a 2.031-second WAV at 1.10×. |
+| Distribution cleanup | Removed 16,007,382,221 bytes of obsolete builds from dist. Tested baselines remain under artifacts/release-e23, artifacts/release-e19 and artifacts/baseline-formant. |
 
-**Current optimization** — Six matched seed/text tests produced byte-identical W8 and conservative audio on real NPU+GPU. tools/seeded_speech.py --holdout --seeds 4177 compares five additional inputs, including a mixed and a multi-segment passage, in artifacts/mambo-holdout-{stage,w8}. Check their reports and any errors before running again. Promote W8 only if all five are also identical, and corrected W8 stage/HTTP/CPU fallback/install pass. Otherwise keep E23 and package the compact build only as a local evaluation artifact. Reconcile state after deciding. Verify the final chosen profile with a CPU-only and missing-plugin route; artifacts/mambo-profile-check.log covers switching to a previous prepared fallback pack.
+## Verified delivery
 
-**External acceptance** — Blind listening and a clean offline install on a separate Windows machine remain open. Host is a physical Core Ultra 5 125H, Arc + AI Boost. Driver cache growth and energy are unmeasured. Project use of the supplied voice assets is authorized. General public redistribution is unspecified.
-W8 decision: 10/11 paired PCM files identical. Held-out long passage differed (10.14s FP16, 10.06s W8; 10 vs 12 raw ASR edits, ECAPA .9904 vs FP16). Keep the E23 conservative distribution. The smaller W8 ZIP is a local evaluation artifact only. Retain W8 listening kit under artifacts/mambo-w8-listening. Final checks: benchmark.py dist/EasyManbo-Mambo artifacts/mambo-release-routes --repeats 1; docs example; final dist hashes.
+| Artifact | Bytes | SHA-256 |
+| --- | ---: | --- |
+| EasyManbo-Mambo-Setup.exe | 809,479,448 | `4c615e47d364cc92ae29d70440a073cdee7b9946cc575c2db20ba934fec9e5d7` |
+| EasyManbo-Mambo.zip | 811,308,717 | `16fcc7ada39c70ba68f72d889c6f22dc5a028e07f9831b55daaed0c2dbdba2d4` |
+
+The unpacked package is 945,973,410 bytes. The installed app including its uninstaller is 946,030,540 bytes. Setup matched all 54 portable files, refused installation over an occupied directory and preserved the user's exported WAV on uninstall. Installed GUI synthesis at 1.25×, physical playback, cancellation and concurrent HTTP checks passed. See `artifacts/mambo-guide-install.log` and `artifacts/安装 验证 ltt42j1s/result.json`. E26 changed the two guides and regenerated the file inventory. The engine and voice match E23–E25.
+
+## Execution and quality evidence
+
+- Windows 11 x64, Core Ultra 5 125H, physical Intel Arc (32.0.101.9175) and AI Boost NPU (32.0.100.5540). E25 recorded eight NPU calls and seven GPU calls across four entries, with no fallback. One long passage generated 13.01 seconds of audio in 27.46 seconds. CPU-only and both single-accelerator fallback routes also produced speech.
+- Default is the reference-aligned high-precision encoder. The W8 evaluation ZIP is 530,364,386 bytes. Ten of eleven paired seeded WAVs were identical, but the long passage differed and showed two more raw ASR edits. Keep W8 local pending blind listening.
+- Retained zlib after measuring a 110.03-second install with solid LZMA against 8.85 seconds with zlib. E16–E26 in [EXPERIMENTS.md](EXPERIMENTS.md) give test commands, artifacts and measurement conditions.
+
+## Remaining external verification
+
+1. Have independent listeners evaluate the Mambo renders, particularly pair 5 in `artifacts/mambo-w8-listening/听评.md`. The speaker and transcription metrics are recorded in E22–E24.
+2. Run the fresh-machine, offline, standard-user acceptance procedure in [BUILD.md](../docs/BUILD.md) and record drivers, peak memory and cache growth. The current installer checks ran on the development PC.
+3. The owner authorized the voice for this project. General public redistribution terms for the voice assets remain unspecified. No release has been uploaded.
