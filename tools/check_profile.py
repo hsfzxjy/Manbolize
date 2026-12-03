@@ -68,7 +68,7 @@ def test(exe, index):
         u.SendMessageW(u.GetDlgItem(new, 1001), 13, 120, c.addressof(value))
         assert value.value == draft
         assert u.SendMessageW(u.GetDlgItem(new, 1012), 0x147, 0, 0) == 3
-        assert read(u.GetDlgItem(new, 1013)) == f"{len(draft)} / 500"
+        assert read(u.GetDlgItem(new, 1013)) == f"{len(draft)} 字符"
         set_text(u.GetDlgItem(new, 1008), "19886")
         u.PostMessageW(u.GetDlgItem(new, 1007), 0xF5, 0, 0)
         wait(lambda: not u.IsWindowEnabled(u.GetDlgItem(new, 1008)))

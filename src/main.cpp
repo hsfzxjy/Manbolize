@@ -1,5 +1,6 @@
 #include <windows.h>
 
+#include <algorithm>
 #include <array>
 #include <commctrl.h>
 #include <commdlg.h>
@@ -15,7 +16,7 @@
 #include "speech.hpp"
 
 namespace {
-constexpr UINT loaded = WM_APP + 1, finished = WM_APP + 2;
+constexpr UINT loaded = WM_APP + 1, finished = WM_APP + 2, progress = WM_APP + 3;
 constexpr std::array rates{0.75, 0.90, 1.00, 1.10, 1.25, 1.50};
 struct Window {
     Speech speech;
@@ -24,12 +25,19 @@ struct Window {
     std::atomic_bool cancel{};
     bool intel = true, closing = false;
     HWAVEOUT playback = nullptr;
-    WAVEHDR buffer{};
+    struct Block {
+        WAVEHDR header{};
+        std::array<char, 16384> bytes;
+    };
+    std::array<Block, 2> blocks{};
+    uint64_t play_pos = 0;
     int rate_index = 2;
     HFONT heading = nullptr;
     std::filesystem::path index = L"files.json", next_index;
     std::wstring draft;
-    std::string wav, result, error;
+    std::shared_ptr<Recording> wav, result;
+    std::string error;
+    std::filesystem::path manuscript;
 };
 std::wstring value(HWND h, int id) {
     auto c = GetDlgItem(h, id);
@@ -40,45 +48,67 @@ std::wstring value(HWND h, int id) {
 void status(HWND h, const std::wstring& s) { SetDlgItemTextW(h, ID_STATUS, s.c_str()); }
 void show_count(HWND h) {
     SetDlgItemTextW(h, ID_COUNT,
-                    std::format(L"{} / 500", GetWindowTextLengthW(GetDlgItem(h, ID_TEXT))).c_str());
+                    std::format(L"{} 字符", GetWindowTextLengthW(GetDlgItem(h, ID_TEXT))).c_str());
 }
 void stop_playback(HWND h, Window& w) {
     if (!w.playback) return;
     waveOutReset(w.playback);
-    if (w.buffer.dwFlags & WHDR_PREPARED)
-        waveOutUnprepareHeader(w.playback, &w.buffer, sizeof(w.buffer));
+    for (auto& block : w.blocks)
+        if (block.header.dwFlags & WHDR_PREPARED)
+            waveOutUnprepareHeader(w.playback, &block.header, sizeof(WAVEHDR));
     waveOutClose(w.playback);
     w.playback = nullptr;
     SetDlgItemTextW(h, ID_PLAY, L"播放(&P)");
+}
+bool queue_audio(Window& w, Window::Block& block) {
+    if (block.header.dwFlags & WHDR_PREPARED)
+        waveOutUnprepareHeader(w.playback, &block.header, sizeof(WAVEHDR));
+    block.header = {};
+    if (w.play_pos >= w.wav->pcm.size()) return true;
+    auto n = w.wav->pcm.read(w.play_pos, block.bytes.data(), block.bytes.size());
+    block.header.lpData = block.bytes.data();
+    block.header.dwBufferLength = static_cast<DWORD>(n);
+    if (waveOutPrepareHeader(w.playback, &block.header, sizeof(WAVEHDR)) != MMSYSERR_NOERROR ||
+        waveOutWrite(w.playback, &block.header, sizeof(WAVEHDR)) != MMSYSERR_NOERROR)
+        return false;
+    w.play_pos += n;
+    return true;
 }
 void play(HWND h, Window& w) {
     if (w.playback) {
         stop_playback(h, w);
         return;
     }
-    if (w.wav.size() <= 44) return;
+    if (!w.wav) return;
     WAVEFORMATEX format{WAVE_FORMAT_PCM, 1, 32000, 64000, 2, 16, 0};
-    w.buffer = {};
-    w.buffer.lpData = w.wav.data() + 44;
-    w.buffer.dwBufferLength = static_cast<DWORD>(w.wav.size() - 44);
+    w.play_pos = 0;
     if (waveOutOpen(&w.playback, WAVE_MAPPER, &format, reinterpret_cast<DWORD_PTR>(h), 0,
                     CALLBACK_WINDOW) == MMSYSERR_NOERROR &&
-        waveOutPrepareHeader(w.playback, &w.buffer, sizeof(w.buffer)) == MMSYSERR_NOERROR &&
-        waveOutWrite(w.playback, &w.buffer, sizeof(w.buffer)) == MMSYSERR_NOERROR) {
+        queue_audio(w, w.blocks[0]) && queue_audio(w, w.blocks[1]))
         SetDlgItemTextW(h, ID_PLAY, L"停止播放(&P)");
-    } else {
+    else {
         stop_playback(h, w);
         status(h, L"无法播放，请检查音频输出设备。");
     }
+}
+void source_controls(HWND h, Window& w) {
+    EnableWindow(GetDlgItem(h, ID_TEXT), w.manuscript.empty());
+    SetDlgItemTextW(h, ID_OPEN, w.manuscript.empty() ? L"打开文稿…" : L"返回编辑");
+    if (w.manuscript.empty())
+        show_count(h);
+    else
+        SetDlgItemTextW(h, ID_COUNT, w.manuscript.filename().c_str());
 }
 void controls(HWND h, Window& w, bool running) {
     EnableWindow(GetDlgItem(h, ID_GENERATE), w.speech.ready && !running);
     EnableWindow(GetDlgItem(h, ID_CANCEL), running);
     EnableWindow(GetDlgItem(h, ID_SPEED), !running);
+    EnableWindow(GetDlgItem(h, ID_OPEN), !running);
     ShowWindow(GetDlgItem(h, ID_PROGRESS), running ? SW_SHOW : SW_HIDE);
     EnableWindow(GetDlgItem(h, ID_PROFILE),
                  !running && !w.loading.joinable() && IsDlgButtonChecked(h, ID_HTTP) != BST_CHECKED);
-    for (int id : {ID_PLAY, ID_SAVE}) EnableWindow(GetDlgItem(h, id), !w.wav.empty() && !running);
+    for (int id : {ID_PLAY, ID_SAVE})
+        EnableWindow(GetDlgItem(h, id), static_cast<bool>(w.wav) && !running);
     SendDlgItemMessageW(h, ID_PROGRESS, PBM_SETMARQUEE, running, 50);
 }
 void failure(HWND h, const std::string& message) {
@@ -108,10 +138,10 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             SendDlgItemMessageW(h, ID_SPEED, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
         }
         SendDlgItemMessageW(h, ID_SPEED, CB_SETCURSEL, w->rate_index, 0);
-        SendDlgItemMessageW(h, ID_TEXT, EM_SETLIMITTEXT, 500, 0);
+        SendDlgItemMessageW(h, ID_TEXT, EM_SETLIMITTEXT, 0x7ffffffe, 0);
         SetDlgItemInt(h, ID_PORT, 9880, FALSE);
-        SetDlgItemTextW(h, ID_TEXT, w->draft.c_str());
-        show_count(h);
+        SetDlgItemTextW(h, ID_TEXT, w->manuscript.empty() ? w->draft.c_str() : w->manuscript.c_str());
+        source_controls(h, *w);
         controls(h, *w, false);
         EnableWindow(GetDlgItem(h, ID_PROFILE), FALSE);
         w->loading = std::thread([w, h] {
@@ -125,9 +155,22 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         DeleteObject(w->heading);
         return FALSE;
     }
-    if (m == MM_WOM_DONE && w->playback && reinterpret_cast<HWAVEOUT>(wp) == w->playback &&
-        (w->buffer.dwFlags & WHDR_DONE)) {
-        stop_playback(h, *w);
+    if (m == progress) {
+        if (!w->cancel && w->worker.joinable()) status(h, std::format(L"正在朗读 · 已完成 {} 段", wp));
+        return TRUE;
+    }
+    if (m == MM_WOM_DONE && w->playback && reinterpret_cast<HWAVEOUT>(wp) == w->playback) {
+        for (auto& block : w->blocks)
+            if (reinterpret_cast<LPARAM>(&block.header) == lp && (block.header.dwFlags & WHDR_DONE)) {
+                if (!queue_audio(*w, block)) {
+                    stop_playback(h, *w);
+                    status(h, L"播放设备不可用。");
+                }
+                break;
+            }
+        if (std::none_of(w->blocks.begin(), w->blocks.end(),
+                         [](const auto& b) { return b.header.dwFlags & WHDR_INQUEUE; }))
+            stop_playback(h, *w);
         return TRUE;
     }
     if (m == loaded) {
@@ -144,7 +187,7 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         w->worker.join();
         if (w->error.empty()) {
             w->wav = std::move(w->result);
-            status(h, std::format(L"{:.2f} 秒  ·  {:.2f} ×", (w->wav.size() - 44) / 64000.0,
+            status(h, std::format(L"{:.2f} 秒  ·  {:.2f} ×", w->wav->pcm.size() / 64000.0,
                                   rates[w->rate_index]));
         } else {
             status(h, L"生成已停止。");
@@ -177,9 +220,31 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 picker.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
                 if (GetOpenFileNameW(&picker)) {
                     w->next_index = file;
-                    w->draft = value(h, ID_TEXT);
+                    if (w->manuscript.empty()) w->draft = value(h, ID_TEXT);
                     PostMessageW(h, WM_CLOSE, 0, 0);
                 }
+                break;
+            }
+            case ID_OPEN: {
+                if (w->worker.joinable()) break;
+                if (w->manuscript.empty()) {
+                    wchar_t path[32768]{};
+                    OPENFILENAMEW f{sizeof(f)};
+                    f.hwndOwner = h;
+                    f.lpstrFile = path;
+                    f.nMaxFile = 32768;
+                    f.lpstrFilter = L"UTF-8 文稿 (*.txt)\0*.txt\0所有文件\0*.*\0";
+                    f.lpstrTitle = L"打开 UTF-8 文稿";
+                    f.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+                    if (!GetOpenFileNameW(&f)) break;
+                    w->manuscript = path;
+                    w->draft = value(h, ID_TEXT);
+                    SetDlgItemTextW(h, ID_TEXT, path);
+                } else {
+                    w->manuscript.clear();
+                    SetDlgItemTextW(h, ID_TEXT, w->draft.c_str());
+                }
+                source_controls(h, *w);
                 break;
             }
             case ID_GENERATE: {
@@ -187,13 +252,30 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 auto text = value(h, ID_TEXT);
                 w->cancel = false;
                 w->error.clear();
-                w->result.clear();
+                w->result.reset();
                 stop_playback(h, *w);
                 controls(h, *w, true);
                 status(h, L"正在生成语音…");
                 w->worker = std::thread([w, h, text, speed = rates[w->rate_index]] {
                     try {
-                        w->result = w->speech.synth(utf8(text), [w] { return w->cancel.load(); }, speed);
+                        std::string typed;
+                        std::ifstream file;
+                        TextReader read;
+                        if (w->manuscript.empty()) {
+                            typed = utf8(text);
+                            read = from_text(typed);
+                        } else {
+                            file.open(w->manuscript, std::ios::binary);
+                            if (!file) throw std::runtime_error("无法打开文稿，请检查文件位置。");
+                            read = [&](char* out, size_t capacity) {
+                                file.read(out, capacity);
+                                if (file.bad()) throw std::runtime_error("无法读取文稿。");
+                                return static_cast<size_t>(file.gcount());
+                            };
+                        }
+                        w->result = w->speech.synth(
+                            std::move(read), [w] { return w->cancel.load(); }, speed,
+                            [h](size_t n) { PostMessageW(h, progress, n, 0); });
                     } catch (const std::exception& e) {
                         w->error = e.what();
                     }
@@ -218,10 +300,12 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 f.lpstrDefExt = L"wav";
                 f.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
                 if (GetSaveFileNameW(&f)) {
-                    std::ofstream out(std::filesystem::path(path), std::ios::binary);
-                    out.write(w->wav.data(), w->wav.size());
-                    out.close();
-                    status(h, out ? L"音频已保存。" : L"无法保存文件。");
+                    try {
+                        w->wav->save(path);
+                        status(h, L"音频已保存。");
+                    } catch (const std::exception& e) {
+                        failure(h, e.what());
+                    }
                 }
                 break;
             }
@@ -308,15 +392,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
                 Sleep(INFINITE);
             }
             if (output.empty()) return 2;
-            auto audio = w.speech.synth(utf8(text), [] { return false; });
-            std::ofstream out(std::filesystem::path(output), std::ios::binary);
-            out.write(audio.data(), audio.size());
-            return out ? 0 : 5;
+            auto input = utf8(text);
+            auto audio = w.speech.synth(from_text(input), [] { return false; });
+            audio->save(output);
+            return 0;
         }
         INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES};
         InitCommonControlsEx(&ic);
         std::wstring draft;
-        std::string last_audio;
+        std::shared_ptr<Recording> last_audio;
+        std::filesystem::path manuscript;
         int rate_index = 2;
         for (;;) {
             Window w;
@@ -324,6 +409,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
             w.intel = intel;
             w.rate_index = rate_index;
             w.draft = std::move(draft);
+            w.manuscript = std::move(manuscript);
             w.wav = std::move(last_audio);
             auto result = DialogBoxParamW(instance, MAKEINTRESOURCEW(ID_MAIN), nullptr, dialog,
                                           reinterpret_cast<LPARAM>(&w));
@@ -331,6 +417,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
             index = std::move(w.next_index);
             rate_index = w.rate_index;
             draft = std::move(w.draft);
+            manuscript = std::move(w.manuscript);
             last_audio = std::move(w.wav);
         }
     } catch (const std::exception& e) {

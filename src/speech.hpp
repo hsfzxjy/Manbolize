@@ -7,6 +7,10 @@
 #include <string>
 
 #include "genie/engine.hpp"
+#include "recording.hpp"
+
+using TextReader = std::function<size_t(char*, size_t)>;
+TextReader from_text(const std::string& text);
 
 struct Failure : std::runtime_error {
     int status;
@@ -33,8 +37,9 @@ class Speech {
     std::string load_error;
     std::string voice_id = "formant", voice_label = "合成参考测试音色";
     void load(bool intel, const std::filesystem::path& index = "files.json");
-    std::string synth(const std::string& text, const std::function<bool()>& cancelled,
-                      double speed = 1.0);
+    std::shared_ptr<Recording> synth(TextReader input, const std::function<bool()>& cancelled,
+                                     double speed = 1.0,
+                                     const std::function<void(size_t)>& progress = {});
 };
 std::wstring wide(const std::string& text);
 std::string utf8(const std::wstring& text);

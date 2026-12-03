@@ -29,3 +29,9 @@ The unpacked package is 945,973,410 bytes. The installed app including its unins
 1. Have independent listeners evaluate the Mambo renders, particularly pair 5 in `artifacts/mambo-w8-listening/听评.md`. The speaker and transcription metrics are recorded in E22–E24.
 2. Run the fresh-machine, offline, standard-user acceptance procedure in [BUILD.md](../docs/BUILD.md) and record drivers, peak memory and cache growth. The current installer checks ran on the development PC.
 3. The owner authorized the voice for this project. General public redistribution terms for the voice assets remain unspecified. No release has been uploaded.
+
+## Active follow-up (E27 onward)
+
+Owner order: (1) long-form text through GUI and HTTP, (2) modern lightweight desktop UI, (3) approachable Chinese and English guides, (4) clean dist. Keep E26 intact until replacement passes. First inspect model chunking, audio storage, HTTP limits and GUI output, then run long-form and cancellation regressions, followed by UI and installer checks. All working files stay inside the repository.
+
+E27 checkpoint: The native release candidate streams UTF-8 manuscripts and spools PCM with automatic cleanup. A chunked raw upload above 16 MiB passed. The first 605-character JSON run produced only 10 of 34 sentences in 65 seconds. Found the pinned Genie guardian closed the channel on a 60-second wait timeout while the worker still ran. Fix its completion test and independently verify the returned chunk count. Rerun tools/check_long.py with the corrected engine, keep E26 in dist.

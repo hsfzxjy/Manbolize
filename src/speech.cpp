@@ -3,8 +3,10 @@
 #include "speech.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <sonic.h>
 #include <vector>
@@ -12,6 +14,7 @@
 #include "genie/json.hpp"
 #include "genie/onnx_graph.hpp"
 #include "genie/sha256.hpp"
+#include "text/segmenter.hpp"
 
 using namespace std::chrono_literals;
 std::wstring wide(const std::string& text) {
@@ -106,103 +109,164 @@ void Speech::load(bool intel, const std::filesystem::path& index) {
     }
 }
 
-static void put(std::string& out, uint32_t value, int bytes) {
-    for (int i = 0; i < bytes; ++i) out.push_back(static_cast<char>(value >> (8 * i)));
+TextReader from_text(const std::string& text) {
+    return [&text, pos = size_t{}](char* out, size_t capacity) mutable {
+        auto n = std::min(text.size() - pos, capacity);
+        std::memcpy(out, text.data() + pos, n);
+        pos += n;
+        return n;
+    };
 }
-static std::vector<short> change_tempo(const std::vector<short>& input, double speed,
-                                       const std::function<bool()>& interrupted) {
-    std::unique_ptr<sonicStreamStruct, decltype(&sonicDestroyStream)> stream(sonicCreateStream(32000, 1),
-                                                                             sonicDestroyStream);
-    if (!stream) throw Failure(500, "tempo_error", "Cannot initialize speech tempo.");
-    sonicSetSpeed(stream.get(), static_cast<float>(speed));
-    sonicSetQuality(stream.get(), 1);
-    std::vector<short> output;
-    for (size_t pos = 0; pos < input.size();) {
-        if (interrupted()) throw Failure(408, "cancelled", "Synthesis cancelled or timed out.");
-        int count = static_cast<int>(std::min<size_t>(4096, input.size() - pos));
-        if (!sonicWriteShortToStream(stream.get(), input.data() + pos, count))
-            throw Failure(500, "tempo_error", "Cannot adjust speech tempo.");
-        pos += count;
-        if (pos == input.size() && !sonicFlushStream(stream.get()))
-            throw Failure(500, "tempo_error", "Cannot finish speech tempo.");
-        int available = sonicSamplesAvailable(stream.get());
-        if (!available) continue;
-        auto start = output.size();
-        if (start + available > 16 * 1024 * 1024)
-            throw Failure(500, "invalid_audio", "Adjusted audio exceeds size limit.");
-        output.resize(start + available);
-        if (sonicReadShortFromStream(stream.get(), output.data() + start, available) != available)
-            throw Failure(500, "tempo_error", "Incomplete adjusted speech.");
+namespace {
+// Preserve incomplete UTF-8 scalars and unfinished sentences between reads.
+class Passages {
+    TextReader read;
+    std::string pending;
+    bool eof = false, first = true;
+
+   public:
+    explicit Passages(TextReader source) : read(std::move(source)) {}
+    std::string next(const std::function<bool()>& cancelled) {
+        for (;;) {
+            if (cancelled()) throw Failure(408, "cancelled", "朗读已取消。");
+            if (eof && pending.empty()) return {};
+            std::array<char, 8192> buffer;
+            if (!eof) {
+                auto n = read(buffer.data(), buffer.size());
+                pending.append(buffer.data(), n);
+                eof = n == 0;
+            }
+            if (first && (pending.size() >= 3 || eof)) {
+                first = false;
+                if (pending.starts_with("\xef\xbb\xbf")) pending.erase(0, 3);
+            }
+            auto end = pending.size();
+            if (!eof && end) {
+                --end;
+                while (end && (static_cast<unsigned char>(pending[end]) & 0xc0) == 0x80) --end;
+                if (pending.size() - end > 4)
+                    throw Failure(400, "invalid_text", "Use valid UTF-8 text.");
+            }
+            auto text = pending.substr(0, end);
+            auto decoded = wide(text);
+            if (decoded.find(L'\0') != decoded.npos)
+                throw Failure(400, "invalid_text", "Text contains a null character.");
+            if (!eof && end && decoded.find_first_not_of(L" \t\r\n　") != decoded.npos) {
+                size_t used = 0;
+                while (used < end) {
+                    auto cut = genie::text::complete_prefix(std::string_view(text).substr(used), 44);
+                    if (!cut.end || used + cut.end == end) break;
+                    used += cut.end;
+                }
+                if (used || end < 8192) end = used;
+                text.resize(end);
+            }
+            pending.erase(0, end);
+            if (!genie::text::split_for_synthesis(text, 44).empty()) return text;
+        }
     }
-    return output;
-}
-std::string Speech::synth(const std::string& text, const std::function<bool()>& cancelled,
-                          double speed) {
+};
+}  // namespace
+std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<bool()>& cancelled,
+                                         double speed, const std::function<void(size_t)>& progress) {
     if (!std::isfinite(speed) || speed < 0.75 || speed > 1.5)
         throw Failure(400, "invalid_speed", "Speed must be between 0.75 and 1.50.");
-    auto w = wide(text);
-    if (w.empty() || w.find(L'\0') != w.npos || w.find_first_not_of(L" \t\r\n　") == w.npos)
-        throw Failure(400, "invalid_text", "Enter Chinese text.");
-    if (w.size() > 500) throw Failure(413, "text_too_long", "Maximum input is 500 UTF-16 code units.");
     if (!ready) throw Failure(503, "not_ready", "Voice is loading or unavailable.");
     std::unique_lock lock(slot, std::try_to_lock);
     if (!lock.owns_lock()) throw Failure(429, "busy", "Another synthesis is in progress.");
-    if (stopping || cancelled()) throw Failure(408, "cancelled", "Synthesis cancelled.");
-    auto deadline = std::chrono::steady_clock::now() + 180s;
+    auto interrupted = [&] { return stopping || cancelled(); };
+    Passages source(std::move(input));
+    auto batch = source.next(interrupted);
+    if (batch.empty()) throw Failure(400, "invalid_text", "请输入要朗读的文字。");
+    auto audio = std::make_shared<Recording>();
+    using Sonic = std::unique_ptr<sonicStreamStruct, decltype(&sonicDestroyStream)>;
+    Sonic tempo(speed == 1.0 ? nullptr : sonicCreateStream(32000, 1), sonicDestroyStream);
+    if (speed != 1.0 && !tempo) throw Failure(500, "tempo_error", "Cannot initialize tempo.");
+    if (tempo) {
+        sonicSetSpeed(tempo.get(), static_cast<float>(speed));
+        sonicSetQuality(tempo.get(), 1);
+    }
+    auto drain = [&] {
+        std::array<short, 4096> buffer;
+        while (sonicSamplesAvailable(tempo.get())) {
+            int n =
+                sonicReadShortFromStream(tempo.get(), buffer.data(), static_cast<int>(buffer.size()));
+            if (n <= 0) throw Failure(500, "tempo_error", "Incomplete tempo output.");
+            audio->pcm.append(buffer.data(), n * sizeof(short));
+        }
+    };
+    auto write = [&](const short* data, int count) {
+        if (!tempo)
+            audio->pcm.append(data, count * sizeof(short));
+        else {
+            if (!sonicWriteShortToStream(tempo.get(), data, count))
+                throw Failure(500, "tempo_error", "Cannot adjust tempo.");
+            drain();
+        }
+    };
     genie::SynthesisOptions options;
     options.language = genie::Language::Chinese;
     genie::StreamOptions segments;
     segments.max_segment_chars = 44;
     const auto before = devices.npu_runs.load() + devices.gpu_runs.load();
-    auto channel = engine->synthesize_streaming(text, options, segments);
-    std::vector<short> pcm;
-    std::exception_ptr failure;
-    while (!channel->drained()) {
-        if (!failure && (stopping || cancelled() || std::chrono::steady_clock::now() > deadline)) {
+    size_t completed = 0;
+    while (!batch.empty()) {
+        auto expected =
+            completed + genie::text::split_for_synthesis(batch, segments.max_segment_chars).size();
+        auto channel = engine->synthesize_streaming(batch, options, segments);
+        try {
+            auto deadline = std::chrono::steady_clock::now() + 180s;
+            while (!channel->drained()) {
+                if (interrupted()) throw Failure(408, "cancelled", "朗读已取消。");
+                if (std::chrono::steady_clock::now() > deadline)
+                    throw Failure(408, "segment_timeout", "这一句等待时间过长，请重试。");
+                genie::AudioBuffer chunk;
+                if (!channel->pop(chunk, 50ms)) continue;
+                if (chunk.sample_rate != 32000 || chunk.samples.empty())
+                    throw Failure(500, "invalid_audio", "Invalid audio format.");
+                std::array<short, 4096> block;
+                for (size_t i = 0; i < chunk.samples.size();) {
+                    auto count = std::min(block.size(), chunk.samples.size() - i);
+                    for (size_t j = 0; j < count; ++j) {
+                        auto s = chunk.samples[i + j];
+                        if (!std::isfinite(s))
+                            throw Failure(500, "invalid_audio", "Invalid audio sample.");
+                        block[j] = static_cast<short>(std::lrint(std::clamp(s, -1.f, 1.f) * 32767.f));
+                    }
+                    write(block.data(), static_cast<int>(count));
+                    i += count;
+                }
+                ++completed;
+                if (progress) progress(completed);
+                deadline = std::chrono::steady_clock::now() + 180s;
+            }
+        } catch (...) {
             engine->cancel_streaming();
-            failure =
-                std::make_exception_ptr(Failure(408, "cancelled", "Synthesis cancelled or timed out."));
+            while (!channel->drained()) {
+                genie::AudioBuffer ignored;
+                (void)channel->pop(ignored, 50ms);
+            }
+            throw;
         }
-        genie::AudioBuffer chunk;
-        if (!channel->pop(chunk, 50ms) || failure) continue;
-        if (chunk.sample_rate != 32000 || pcm.size() + chunk.samples.size() > 16 * 1024 * 1024 ||
-            !std::all_of(chunk.samples.begin(), chunk.samples.end(),
-                         [](float s) { return std::isfinite(s); })) {
-            engine->cancel_streaming();
-            failure =
-                std::make_exception_ptr(Failure(500, "invalid_audio", "Invalid or oversized audio."));
-            continue;
+        if (auto* f = channel->footer(); f && f->error) {
+            if (f->error->code() == genie::ErrorCode::InvalidArgument ||
+                f->error->code() == genie::ErrorCode::Unsupported)
+                throw Failure(400, "unsupported_input", f->error->what());
+            throw Failure(500, "inference_error", "Local inference failed.");
         }
-        for (float s : chunk.samples)
-            pcm.push_back(static_cast<short>(std::lrint(std::clamp(s, -1.f, 1.f) * 32767.f)));
+        if (completed != expected) throw Failure(500, "incomplete_audio", "朗读未完成，请重新生成。");
+        batch = source.next(interrupted);
+        if (!batch.empty()) {
+            std::array<short, 4800> silence{};
+            write(silence.data(), static_cast<int>(silence.size()));
+        }
     }
-    if (failure) std::rethrow_exception(failure);
-    if (auto* f = channel->footer(); f && f->error) {
-        if (f->error->code() == genie::ErrorCode::InvalidArgument ||
-            f->error->code() == genie::ErrorCode::Unsupported)
-            throw Failure(400, "unsupported_input", f->error->what());
-        throw Failure(500, "inference_error", "Local inference failed.");
+    if (tempo) {
+        if (!sonicFlushStream(tempo.get())) throw Failure(500, "tempo_error", "Cannot finish tempo.");
+        drain();
     }
-    if (speed != 1.0)
-        pcm = change_tempo(pcm, speed, [&] {
-            return stopping || cancelled() || std::chrono::steady_clock::now() > deadline;
-        });
-    if (pcm.empty()) throw Failure(500, "empty_audio", "Engine returned empty audio.");
+    if (!audio->pcm.size()) throw Failure(500, "empty_audio", "Engine returned empty audio.");
+    audio->finish();
     if (before == devices.npu_runs.load() + devices.gpu_runs.load()) ++devices.cpu_requests;
-    std::string wav = "RIFF";
-    static_assert(sizeof(short) == 2);
-    auto bytes = static_cast<uint32_t>(pcm.size() * sizeof(short));
-    put(wav, 36 + bytes, 4);
-    wav += "WAVEfmt ";
-    put(wav, 16, 4);
-    put(wav, 1, 2);
-    put(wav, 1, 2);
-    put(wav, 32000, 4);
-    put(wav, 64000, 4);
-    put(wav, 2, 2);
-    put(wav, 16, 2);
-    wav += "data";
-    put(wav, bytes, 4);
-    wav.append(reinterpret_cast<const char*>(pcm.data()), bytes);
-    return wav;
+    return audio;
 }

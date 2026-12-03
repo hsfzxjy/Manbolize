@@ -67,9 +67,9 @@ def check(port, out, voice="formant"):
         (body_for("你好") | {"speed": 0.74}, {}, 400),
         (body_for("你好") | {"speed": "1.25"}, {}, 400),
         (body_for("你好") | {"response_format": "mp3"}, {}, 400),
-        (body_for("你好"), {"Content-Type": "text/plain"}, 415),
-        (body_for("很" * 501), {}, 413),
-        (b"x" * 8300, {}, 413),
+        (body_for("你好"), {"Content-Type": "application/octet-stream"}, 415),
+        (body_for("很" * 501) | {"voice": "missing"}, {}, 404),
+        (b"x" * 8300, {}, 400),
         (body_for("你好"), {"Host": "example.invalid"}, 403),
         (body_for("你好"), {"Origin": "https://example.invalid"}, 403),
     ]

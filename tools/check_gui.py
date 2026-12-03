@@ -61,7 +61,7 @@ def set_text(handle, text):
     assert u.SendMessageW(handle, 12, 0, c.addressof(data))
 
 
-def main(exe, out, port, intel):
+def main(exe, out, port, intel, manuscript=None):
     assert not out.exists(), f"Output already exists: {out}"
     startup = subprocess.STARTUPINFO()
     startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
@@ -106,20 +106,51 @@ def main(exe, out, port, intel):
             ]
             assert json.loads(request(port, "GET", "/v1/voices")[2])["voices"][0]["id"] == voice
             # Keep a real long request running, observe API contention and cancel from the GUI.
-            edit(TEXTS[2] * 10)
+            draft = TEXTS[2] * 100
+            edit(draft)
+            assert label(1013) == f"{len(draft)} 字符"
             click(1002)
             wait(lambda: enabled(1003))
             assert request(port, "POST", "/v1/audio/speech", payload(TEXTS[0], voice))[0] == 429
             click(1003)
             wait(lambda: enabled(1002))
             edit(TEXTS[0])
-            assert label(1013) == f"{len(TEXTS[0])} / 500"
+            if manuscript:
+                click(1014)
+                picker = wait(
+                    lambda: next(
+                        (
+                            h
+                            for h, k in windows(proc.pid)
+                            if h != dialog and k == "#32770" and u.GetDlgItem(h, 1)
+                        ),
+                        None,
+                    )
+                )
+                combo = u.GetDlgItem(picker, 0x47C)  # standard file-name combo (cmb13)
+                fields = wait(
+                    lambda: [
+                        h
+                        for h, k in windows(proc.pid, combo or picker)
+                        if k == "Edit" and u.IsWindowEnabled(h)
+                    ]
+                )
+                set_text(fields[0], str(manuscript.resolve()))
+                u.PostMessageW(u.GetDlgItem(picker, 1), 0xF5, 0, 0)
+                wait(lambda: "返回编辑" in label(1014))
+                assert label(1013) == manuscript.name
+            else:
+                assert label(1013) == f"{len(TEXTS[0])} 字符"
             assert u.SendMessageW(item(1012), 0x147, 0, 0) == 2  # CB_GETCURSEL
             assert u.SendMessageW(item(1012), 0x14E, 4, 0) == 4  # CB_SETCURSEL
             u.SendMessageW(dialog, 0x111, 1012 | (1 << 16), item(1012))  # CBN_SELCHANGE
             click(1002)
-            wait(lambda: enabled(1005))
+            wait(lambda: enabled(1005), 3600 if manuscript else 90)
             assert "秒" in label(1006) and "1.25" in label(1006)
+            if manuscript:
+                click(1014)
+                wait(lambda: enabled(1001))
+                assert label(1001) == TEXTS[0]
             click(1005)
             save = wait(
                 lambda: next(
@@ -173,5 +204,6 @@ if __name__ == "__main__":
     p.add_argument("--out", type=Path, default=ROOT / "artifacts/gui.wav")
     p.add_argument("--port", type=int, default=19881)
     p.add_argument("--intel", action="store_true")
+    p.add_argument("--manuscript", type=Path)
     a = p.parse_args()
-    main(a.exe.resolve(), a.out, a.port, a.intel)
+    main(a.exe.resolve(), a.out, a.port, a.intel, a.manuscript)

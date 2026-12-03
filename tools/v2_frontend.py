@@ -37,4 +37,10 @@ replace(
     "sequence, impl->reference.text);",
     "sequence, text::normalize(impl->reference.text, impl->manifest.language));",
 )
+# The upstream cleanup task treats a 60-second observation timeout as worker completion.
+# Wait for the actual worker before closing the channel (also handles pre-start cancellation).
+replace(
+    "(void)Scheduler::instance().wait(task_id, std::chrono::seconds(60));",
+    "while (!Scheduler::instance().wait(task_id, std::chrono::seconds(1))) {}",
+)
 target.write_text(text, encoding="utf-8")

@@ -125,3 +125,9 @@ $py = ".venv/Scripts/python.exe"
 ```
 
 Final zlib setup 809,479,448 bytes (SHA-256 `4c615e47d364cc92ae29d70440a073cdee7b9946cc575c2db20ba934fec9e5d7`), ZIP 811,308,717 bytes (`16fcc7ada39c70ba68f72d889c6f22dc5a028e07f9831b55daaed0c2dbdba2d4`). Installed size 946,030,540 bytes. Setup matched all 54 files, produced a 1.721-second 1.25× GUI export, started playback, passed cancellation and concurrent HTTP checks, refused reinstall into an occupied folder (exit 2) and preserved the exported WAV on uninstall. Evidence in `artifacts/mambo-guide-install.log` and `artifacts/安装 验证 ltt42j1s/result.json`. Moved the three verified outputs into dist and archived E23 under `artifacts/release-e23`.
+
+## E27 — File-backed long-form speech
+
+Replaced the 500-unit dialog/engine limit and whole-request timer. Retained the pinned Mandarin sentence splitter, 44-code-point model segments and 150 ms inter-segment pause. Output PCM and unbounded UTF-8 text uploads use OS-deleted scratch files, with bounded playback and download buffers. WAV uses ordinary RIFF up to its size limit, then RF64. Large-file GUI mode reads UTF-8 from disk and preserves the editor draft. The JSON endpoint has a 16 MiB memory budget; text/plain on the same endpoint takes streamed file uploads. One inference slot is shared across entry points.
+
+First trial: a chunked raw upload over 16 MiB passed; a real 605-character manuscript silently truncated after 10 of 34 segments. The upstream stream guardian unconditionally closed its channel after a 60-second wait. The pinned-source adapter now waits for worker completion and the product checks actual versus expected segment count before accepting a WAV. Reproduction: build EasyManbo, stage a new candidate, run tools/check_long.py PACKAGE OUTPUT and tools/check_gui.py PACKAGE/EasyManbo.exe --manuscript UTF8FILE --out OUTPUT.wav. The original failure is in artifacts/long-http/long.json; the corrected acceptance run uses artifacts/long-http-fixed.
