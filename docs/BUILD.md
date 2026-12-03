@@ -97,6 +97,20 @@ Compare the WAV SHA-256 values in each seed's `report.json`. Ten of eleven Mambo
 
 The stage gate uses three calibration utterances followed by three disjoint holdouts. AR quantization compares prefill and eight subsequent teacher-forced decode logits per phrase. The recognition score includes differences in written numeral formatting. The speaker probe compares same-text output with the official CPU implementation using 192-dimensional ECAPA embeddings. Human preference and character identity require separate evaluation.
 
+## Verify long manuscripts
+
+From the repository root, use a new output directory or WAV filename for each run. `tools/check_long.py` submits a real 605-character manuscript and checks physical accelerator counters. Its plain-text fixture is larger than the JSON body limit. To exercise a pasted manuscript through the native window, pass a UTF-8 text file to `--paste`. To exercise the Windows file picker, use `--manuscript` instead.
+
+```powershell
+& $py tools/check_long.py dist/EasyManbo-Mambo artifacts/long-http-retest
+& $py tools/check_gui.py dist/EasyManbo-Mambo/EasyManbo.exe --intel --paste manuscript.txt --out artifacts/long-editor-retest.wav
+cmake --build build --config Release --target CheckScheduler CheckRecording
+build/Release/CheckScheduler.exe
+build/Release/CheckRecording.exe artifacts/recording-retest.wav
+```
+
+The native probes exercise 40,000 finished task records and the RIFF/RF64 size boundary. They are development tools and stay outside the distribution.
+
 ## Test installation on a fresh machine
 
 Transfer only the setup executable to a fresh Windows 11 x64 standard-user system with supported Intel drivers. Disconnect networking, install to an empty path containing spaces and Chinese characters, and generate and export the three phrases in `tools/check_http.py`. Enable HTTP and record `/devices` before and after a request. Test CPU mode on a machine without accelerators. Leave an exported WAV in the install folder, run its uninstaller and verify the export survives. Record the driver versions, cache growth and peak memory. The current round trips were on the development host.

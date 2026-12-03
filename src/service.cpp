@@ -10,6 +10,7 @@
 
 using genie::json::Value;
 namespace {
+constexpr size_t json_limit = 16 * 1024 * 1024;
 void json(httplib::Response& r, int status, std::string body) {
     r.status = status;
     r.set_content(std::move(body), "application/json; charset=utf-8");
@@ -114,7 +115,6 @@ struct Service::Impl {
                         return n;
                     };
                 } else if (httplib::detail::case_ignore::equal(type, "application/json")) {
-                    constexpr size_t json_limit = 16 * 1024 * 1024;
                     std::string encoded;
                     bool exceeded = false;
                     if (!reader([&](const char* data, size_t n) {
