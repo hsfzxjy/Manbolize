@@ -1,51 +1,39 @@
-# EasyManbo · Local Mambo speech for Windows
+# EasyManbo · Read Mandarin aloud with Mambo
 
 [中文指南](README.md)
 
-EasyManbo reads Mandarin text aloud in the Mambo voice on Windows 11 x64. Preview the result and save a **32 kHz, 16-bit mono WAV**. The Mambo voice, GPT-SoVITS v2 models and native runtimes are included. Installation and speech generation work offline without an account, Python, PyTorch or CUDA. The desktop controls are in Chinese.
+Paste a line of dialogue or open a whole manuscript. EasyManbo reads it in the Mambo voice and lets you save the result as a WAV. The voice and models come with the app, so you can record offline.
 
-## Install and make your first recording
+![The Chinese desktop app with voice and speed settings on the left, a manuscript on the right, and a finished recording below](docs/window.png)
 
-The project delivery folder, `dist`, contains the installer and portable ZIP. To reopen an installed copy, start `EasyManbo.exe` from the folder you selected. The default is `%LOCALAPPDATA%\EasyManbo\Mambo`.
+## Make your first recording
 
-1. Open **EasyManbo-Mambo-Setup.exe**, choose an empty folder and launch the app from the final installer screen. Setup installs for the current user. For the portable edition, fully extract **EasyManbo-Mambo.zip** and open **EasyManbo.exe** from the extracted folder. The portable ZIP is about 811 MB and the extracted or installed files occupy about 946 MB. Allow room for both if keeping the archive.
-2. Wait for **曼波 Mambo** and **就绪** (ready). Opening the app verifies and loads the voice. This took about 14–18 seconds on the tested PC. Enter **清晨，河边的雾散了。** in the text box, leave the speed at **1.00 ×** and click **生成语音** (generate).
-3. When generation finishes, the duration and speed appear below the editor. Click **播放** to listen, click again to stop, or choose **保存 WAV** to save the recording.
+1. Open **EasyManbo-Mambo-Setup.exe** in the supplied `dist` folder. Choose an empty folder and launch the app from the last installer screen. You’ll need 64-bit Windows 11 and about **946 MB** of disk space. A standard user account is enough.
+2. The controls are in Chinese. Wait for **曼波 Mambo** on the left and **就绪** (ready) below the editor. Paste this sentence in the large text box: **清晨，我推开窗，河边的雾已经散了。** It means “I opened the window early in the morning. The mist by the river had cleared.”
+3. Leave the speed at **1.00 ×** and click **生成语音** (generate). When the recording length appears, click **播放** (play). For a more leisurely reading, choose **0.90 ×**, then generate again.
+4. Click **保存 WAV** (save WAV), choose a folder and give the recording a name. The file contains the same audio you just heard, ready to drop into a video or audio editor. Save any take you want to keep before closing the app or generating a new one.
 
-![The EasyManbo window with the Mambo voice, speed selector and a completed Mandarin recording](docs/window.png)
+To reopen EasyManbo, launch `EasyManbo.exe` from the folder you chose. If you accepted the default location, paste `%LOCALAPPDATA%\EasyManbo\Mambo` into the File Explorer address bar and press Enter.
 
-## Reading controls
+## Read a longer piece
 
-| Control | What it does |
+Paste the whole piece into the editor, or click **打开文稿…** (open manuscript) and choose a **UTF-8 .txt file**. In Windows Notepad, you can select UTF-8 under **Save as**. When you open a file, the editor shows its path. Click **返回编辑** (back to editor) to return to the draft you were typing.
+
+Click **生成语音** once. EasyManbo splits the text at sentence and phrase boundaries, reads it in order and joins the audio into one recording. The status shows how many segments have finished. A long piece can take several minutes or more. Click **取消** (cancel) if you want to revise it. Your previous completed take stays available after cancellation.
+
+For a book-length manuscript, open the text file directly. EasyManbo writes the audio to temporary storage as it works. One hour of sound takes about **230 MB**. If you save to the same drive, allow space for both the temporary recording and the exported copy. Recordings that outgrow standard WAV use RF64 and need an RF64-compatible player or editor.
+
+## Everyday questions
+
+| What would you like to do? | How |
 | --- | --- |
-| 语速 · Speed | Choose 0.75, 0.90, 1.00, 1.10, 1.25 or 1.50× and generate again. Playback and export use the same audio. At 1.00× you hear the model's original timing. Other values change the finished speech tempo while preserving pitch. |
-| 朗读文本 · Text | The counter tracks the 500 UTF-16-unit limit. Most Chinese characters count as one unit and some emoji count as two. Split longer passages across requests. |
-| 取消 · Cancel | Stops the generation in progress. |
-| 更换音色… · Change voice | With the HTTP service off, open the `files.json` of another authorized, compatible fixed v2 voice pack. The choice lasts for this session. Restarting restores Mambo. |
+| Use the portable edition | Fully extract **EasyManbo-Mambo.zip** (about 811 MB), then double-click `EasyManbo.exe`. Keep the extracted files together. |
+| Change the pace | Use **朗读速度** on the left. Choose from **0.75 × to 1.50 ×** and generate again. This changes the tempo while preserving pitch. Preview unfamiliar names, dates and words with more than one reading before saving a final take. |
+| Recover from a voice-loading error | Extract the entire ZIP again or install a fresh copy in an empty folder. The app can also use the CPU on systems without compatible Intel accelerators. |
+| Update or remove EasyManbo | Install the new version in a different empty folder. To remove an installed copy, run its `Uninstall.exe`. For the portable edition, move your recordings somewhere safe before deleting the folder. |
 
-## Use the local API
+## Connect another app
 
-Select **本地 HTTP 服务** to enable the listener at `127.0.0.1:9880`. The desktop and API share one loaded engine and accept one synthesis at a time. Closing the app stops the listener. This PowerShell example writes `mambo.wav` in the current directory.
+Turn on **本地 HTTP 服务** (local HTTP service) at the lower left to let another app on this PC use Mambo at `127.0.0.1:9880`. You can leave this off if you only want the desktop controls. The API and the window share one voice and read one manuscript at a time. Closing the window stops the service. [API guide and whole-file example](docs/HTTP.md)
 
-```powershell
-$body = @{
-    model = 'gpt-sovits'
-    voice = 'mambo'
-    input = '清晨，河边的雾散了。'
-    speed = 1.10
-} | ConvertTo-Json
-Invoke-WebRequest -UseBasicParsing -Method Post -Uri 'http://127.0.0.1:9880/v1/audio/speech' -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body)) -OutFile 'mambo.wav'
-```
-
-The API accepts a numeric speed from 0.75 through 1.50. Omitting it uses 1.00. For device diagnostics, error responses and headless operation, see the [HTTP reference](docs/HTTP.md).
-
-## Troubleshooting
-
-| Symptom | What to do |
-| --- | --- |
-| The voice fails to load | Extract the entire ZIP into an empty folder or reinstall. Keep the executable, DLLs, `files.json` and the `voice` folder together. |
-| An accelerator fails to initialize | Open PowerShell in the app folder and run `.\EasyManbo.exe --cpu`. The Intel route was tested on a Core Ultra 5 125H with Arc integrated graphics and an AI Boost NPU. Speed depends on hardware and drivers. |
-| The port is occupied or a request returns 429 | Choose another port before enabling the listener and update the client URL. For 429, wait for the active generation to finish and retry. |
-| Updating or removing the app | Install the next version into a new empty folder. Run `Uninstall.exe` in the installed folder to remove the installed edition. For the portable edition, move any recordings you want to keep before deleting the extracted folder. |
-
-The project owner authorized the Mambo checkpoints and reference recording for this project. Check the relevant rights before redistributing the voice. Preview proper names and characters with multiple readings before exporting. [Voice source and scope of use](docs/voices/mambo.txt)
+The project owner authorized the Mambo checkpoints and reference recording for this project. Check the relevant rights before redistributing the voice. [Voice source and scope of use](docs/voices/mambo.txt)

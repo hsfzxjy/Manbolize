@@ -16,3 +16,5 @@ Mambo distribution uses the paired public v1.2.1 checkpoints and original record
 Retain the E23 high-precision Mambo encoder. The W8 profile saved about 281 MB in the ZIP and reproduced 10/11 seeded WAVs exactly, but missed the preregistered gate on the held-out multi-segment passage. Keep W8 local for blinded listening.
 
 Keep zlib for the per-user installer and Deflate for the portable ZIP. Solid LZMA saved 29,628,660 bytes on the trial installer, but added 101 seconds to installation on the Core Ultra 5 125H. The measured increase exceeded the 20-second allowance. Both installers passed the 54-file hash check.
+
+Use the existing Win32 controls and system libraries for the studio. The full payload comparison against E26 shows the new executable, two guides, API contract and screenshot are the only changed inventory entries. The shipped models and DLLs match E26. Keep ordinary WAV for compatible lengths and use RF64 beyond RIFF capacity. Plain-text file upload and GUI file mode have no application-level manuscript size ceiling. Large recordings use temporary disk storage and release it on close.

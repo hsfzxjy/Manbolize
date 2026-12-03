@@ -44,6 +44,16 @@ struct Service::Impl {
                 error(res, 403, "forbidden", "Loopback clients only.");
                 return httplib::Server::HandlerResponse::Handled;
             }
+            // Only the streaming speech handler accepts a body. Other routes must never
+            // fall through to the library's unbounded, in-memory body reader.
+            const bool speech_post = req.method == "POST" && req.path == "/v1/audio/speech";
+            if (!speech_post &&
+                (req.has_header("Transfer-Encoding") ||
+                 (req.has_header("Content-Length") && req.get_header_value("Content-Length") != "0"))) {
+                error(res, 400, "unexpected_body", "Only the speech endpoint accepts a request body.");
+                res.set_header("Connection", "close");
+                return httplib::Server::HandlerResponse::Handled;
+            }
             return httplib::Server::HandlerResponse::Unhandled;
         });
         server.Get("/health", [this](const auto&, auto& r) {

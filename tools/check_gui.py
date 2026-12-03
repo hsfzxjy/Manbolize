@@ -61,7 +61,7 @@ def set_text(handle, text):
     assert u.SendMessageW(handle, 12, 0, c.addressof(data))
 
 
-def main(exe, out, port, intel, manuscript=None):
+def main(exe, out, port, intel, manuscript=None, paste=None):
     assert not out.exists(), f"Output already exists: {out}"
     startup = subprocess.STARTUPINFO()
     startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
@@ -114,7 +114,10 @@ def main(exe, out, port, intel, manuscript=None):
             assert request(port, "POST", "/v1/audio/speech", payload(TEXTS[0], voice))[0] == 429
             click(1003)
             wait(lambda: enabled(1002))
-            edit(TEXTS[0])
+            entered = (
+                paste.read_text(encoding="utf-8-sig").replace("\n", "\r\n") if paste else TEXTS[0]
+            )
+            edit(entered)
             if manuscript:
                 click(1014)
                 picker = wait(
@@ -149,12 +152,12 @@ def main(exe, out, port, intel, manuscript=None):
                 wait(lambda: "返回编辑" in label(1014))
                 assert label(1013) == manuscript.name
             else:
-                assert label(1013) == f"{len(TEXTS[0])} 字符"
+                assert label(1013) == f"{len(entered)} 字符"
             assert u.SendMessageW(item(1012), 0x147, 0, 0) == 2  # CB_GETCURSEL
             assert u.SendMessageW(item(1012), 0x14E, 4, 0) == 4  # CB_SETCURSEL
             u.SendMessageW(dialog, 0x111, 1012 | (1 << 16), item(1012))  # CBN_SELCHANGE
             click(1002)
-            wait(lambda: enabled(1005), 3600 if manuscript else 90)
+            wait(lambda: enabled(1005), 3600 if manuscript or paste else 90)
             assert "秒" in label(1006) and "1.25" in label(1006)
             if manuscript:
                 click(1014)
@@ -213,6 +216,10 @@ if __name__ == "__main__":
     p.add_argument("--out", type=Path, default=ROOT / "artifacts/gui.wav")
     p.add_argument("--port", type=int, default=19881)
     p.add_argument("--intel", action="store_true")
-    p.add_argument("--manuscript", type=Path)
+    source = p.add_mutually_exclusive_group()
+    source.add_argument("--manuscript", type=Path)
+    source.add_argument(
+        "--paste", type=Path, help="Paste a complete UTF-8 manuscript into the editor"
+    )
     a = p.parse_args()
-    main(a.exe.resolve(), a.out, a.port, a.intel, a.manuscript)
+    main(a.exe.resolve(), a.out, a.port, a.intel, a.manuscript, a.paste)
