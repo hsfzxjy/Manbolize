@@ -1,6 +1,7 @@
 """Launch a staged build with a clean PATH, exercise it and record hardware/size evidence."""
 
 import argparse
+from contextlib import contextmanager
 import json
 import os
 import socket
@@ -18,9 +19,8 @@ def snapshot(root):
     }
 
 
-def run(root, out, mode):
-    before = snapshot(root)
-    out.mkdir(parents=True, exist_ok=True)
+@contextmanager
+def server(root, out, mode):
     env = {
         "SystemRoot": os.environ["SystemRoot"],
         "WINDIR": os.environ["WINDIR"],
@@ -52,33 +52,38 @@ def run(root, out, mode):
             if not ready:
                 raise RuntimeError(f"Failed startup, process status {child.poll()}")
             cold = time.perf_counter() - start
-            initial = json.loads(request(port, "GET", "/devices")[2])
-            check(port, out)
-            for index, text in enumerate(
-                ["今天是2026年12月2日。", "欢迎使用 Intel 电脑。", "好！"]
-            ):
-                status, _, audio = request(port, "POST", "/v1/audio/speech", payload(text))
-                assert status == 200, (text, status, audio[:200])
-                print("edge", text, measure(audio), flush=True)
-                (out / f"edge-{index}.wav").write_bytes(audio)
-            last = json.loads(request(port, "GET", "/devices")[2])
-            if mode == "intel":
-                assert (
-                    last["roberta_npu_runs"] > initial["roberta_npu_runs"]
-                    and last["semantic_encoder_gpu_runs"] > 0
-                ), last
-                assert not last["fallback"], last
-            result = dict(
-                mode=mode,
-                ready_s=cold,
-                peak_working_set=process.memory_info().peak_wset,
-                installed_bytes=sum(before.values()),
-                app_directory_changes={},
-                devices=last,
-            )
+            yield port, process, cold
         finally:
             if child.poll() is None:
                 child.terminate()
+
+
+def run(root, out, mode):
+    before = snapshot(root)
+    out.mkdir(parents=True, exist_ok=True)
+    with server(root, out, mode) as (port, process, cold):
+        initial = json.loads(request(port, "GET", "/devices")[2])
+        check(port, out)
+        for index, text in enumerate(["今天是2026年12月2日。", "欢迎使用 Intel 电脑。", "好！"]):
+            status, _, audio = request(port, "POST", "/v1/audio/speech", payload(text))
+            assert status == 200, (text, status, audio[:200])
+            print("edge", text, measure(audio), flush=True)
+            (out / f"edge-{index}.wav").write_bytes(audio)
+        last = json.loads(request(port, "GET", "/devices")[2])
+        if mode == "intel":
+            assert (
+                last["roberta_npu_runs"] > initial["roberta_npu_runs"]
+                and last["semantic_encoder_gpu_runs"] > 0
+            ), last
+            assert not last["fallback"], last
+        result = dict(
+            mode=mode,
+            ready_s=cold,
+            peak_working_set=process.memory_info().peak_wset,
+            installed_bytes=sum(before.values()),
+            app_directory_changes={},
+            devices=last,
+        )
     after = snapshot(root)
     result["app_directory_changes"] = {
         f: after.get(f, 0) - before.get(f, 0)

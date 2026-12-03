@@ -1,7 +1,9 @@
 """Fetch the public GPT-SoVITS v2 base and Chinese frontend into the workspace."""
 
 import hashlib
+import msvcrt
 import subprocess
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -42,10 +44,24 @@ FILES = [
 ]
 
 
-def fetch(entry):
-    repo, name, expected = entry
-    target = ROOT / ".cache" / "models" / name
+def fetch(entry, directory=None):
+    _, name, _ = entry
+    target = (directory or ROOT / ".cache" / "models") / name
     target.parent.mkdir(parents=True, exist_ok=True)
+    # Overlapping resume attempts must never write to the same partial download.
+    with target.with_suffix(target.suffix + ".lock").open("a+b") as lock:
+        lock.seek(0)
+        while True:
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except PermissionError:
+                time.sleep(1)
+        fetch_locked(entry, target)
+
+
+def fetch_locked(entry, target):
+    repo, name, expected = entry
     partial = target.with_suffix(target.suffix + ".part")
     source = target if target.exists() else partial
     if source == partial:
@@ -58,6 +74,13 @@ def fetch(entry):
                 "--show-error",
                 "--retry",
                 "3",
+                "--retry-all-errors",
+                "--connect-timeout",
+                "20",
+                "--speed-limit",
+                "512",
+                "--speed-time",
+                "90",
                 "--continue-at",
                 "-",
                 "--output",
