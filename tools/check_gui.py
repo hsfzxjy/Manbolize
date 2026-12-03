@@ -86,6 +86,16 @@ def main(exe, out, port, intel):
             def enabled(n):
                 return u.IsWindowEnabled(item(n))
 
+            def label(n):
+                buf = c.create_unicode_buffer(120)
+                u.SendMessageW(item(n), 13, len(buf), c.addressof(buf))
+                return buf.value
+
+            def edit(text):
+                data = c.create_unicode_buffer(text)
+                u.SendMessageW(item(1001), 0xB1, 0, -1)  # EM_SETSEL
+                u.SendMessageW(item(1001), 0xC2, 1, c.addressof(data))  # EM_REPLACESEL
+
             wait(lambda: enabled(1002))
             set_text(item(1008), str(port))
             click(1007)
@@ -96,15 +106,20 @@ def main(exe, out, port, intel):
             ]
             assert json.loads(request(port, "GET", "/v1/voices")[2])["voices"][0]["id"] == voice
             # Keep a real long request running, observe API contention and cancel from the GUI.
-            set_text(item(1001), TEXTS[2] * 10)
+            edit(TEXTS[2] * 10)
             click(1002)
             wait(lambda: enabled(1003))
             assert request(port, "POST", "/v1/audio/speech", payload(TEXTS[0], voice))[0] == 429
             click(1003)
             wait(lambda: enabled(1002))
-            set_text(item(1001), TEXTS[0])
+            edit(TEXTS[0])
+            assert label(1013) == f"{len(TEXTS[0])} / 500"
+            assert u.SendMessageW(item(1012), 0x147, 0, 0) == 2  # CB_GETCURSEL
+            assert u.SendMessageW(item(1012), 0x14E, 4, 0) == 4  # CB_SETCURSEL
+            u.SendMessageW(dialog, 0x111, 1012 | (1 << 16), item(1012))  # CBN_SELCHANGE
             click(1002)
             wait(lambda: enabled(1005))
+            assert "秒" in label(1006) and "1.25" in label(1006)
             click(1005)
             save = wait(
                 lambda: next(
@@ -127,6 +142,15 @@ def main(exe, out, port, intel):
             wait(lambda: out.is_file() and out.stat().st_size > 44)
             print("GUI export", measure(out.read_bytes()), flush=True)
             click(1004)
+            outcome = wait(
+                lambda: "playing"
+                if "停止" in label(1004)
+                else ("no-device" if "无法播放" in label(1006) else None)
+            )
+            if outcome == "playing":
+                click(1004)
+                wait(lambda: "停止" not in label(1004))
+            print("Playback device:", outcome, flush=True)
             with ThreadPoolExecutor(1) as pool:
                 future = pool.submit(
                     request, port, "POST", "/v1/audio/speech", payload(TEXTS[1], voice)

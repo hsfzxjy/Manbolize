@@ -33,7 +33,8 @@ class Speech {
     std::string load_error;
     std::string voice_id = "formant", voice_label = "合成参考测试音色";
     void load(bool intel, const std::filesystem::path& index = "files.json");
-    std::string synth(const std::string& text, const std::function<bool()>& cancelled);
+    std::string synth(const std::string& text, const std::function<bool()>& cancelled,
+                      double speed = 1.0);
 };
 std::wstring wide(const std::string& text);
 std::string utf8(const std::wstring& text);

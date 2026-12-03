@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(EasyManbo LANGUAGES CXX RC)
+project(EasyManbo LANGUAGES C CXX RC)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(SDK "${CMAKE_SOURCE_DIR}/.cache/genie")
@@ -27,12 +27,14 @@ configure_file("${SDK}/include/genie/version.hpp.in" "include/genie/version.hpp"
 target_compile_definitions(voice_engine PRIVATE GENIE_HAVE_ONNXRUNTIME=1 NOMINMAX WIN32_LEAN_AND_MEAN)
 target_compile_options(voice_engine PRIVATE /utf-8 /bigobj /MP4)
 set(ORT "${CMAKE_SOURCE_DIR}/.cache/ort/runtimes/win-x64/native")
+add_library(sonic STATIC ".cache/sonic/sonic.c")
+target_include_directories(sonic PUBLIC ".cache/sonic")
 add_executable(EasyManbo WIN32 src/main.cpp src/speech.cpp src/service.cpp src/intel.cpp src/window.rc src/EasyManbo.manifest)
 target_compile_options(EasyManbo PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8> $<$<COMPILE_LANGUAGE:CXX>:/W4> $<$<COMPILE_LANGUAGE:CXX>:/bigobj>)
 target_compile_definitions(EasyManbo PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 target_include_directories(EasyManbo SYSTEM PRIVATE "${SDK}/include" "${CMAKE_SOURCE_DIR}/.cache/http" "${OPENVINO_ROOT}/include")
 target_link_directories(EasyManbo PRIVATE "${SDK}/lib" "${ORT}" "${OPENVINO_ROOT}/libs")
-target_link_libraries(EasyManbo PRIVATE voice_engine onnxruntime openvino ws2_32 winmm comdlg32 comctl32 shell32 advapi32 bcrypt)
+target_link_libraries(EasyManbo PRIVATE sonic voice_engine onnxruntime openvino ws2_32 winmm comdlg32 comctl32 shell32 advapi32 bcrypt)
 set_target_properties(EasyManbo PROPERTIES VS_DPI_AWARE "PerMonitor")
 
 

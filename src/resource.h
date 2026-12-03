@@ -10,3 +10,5 @@
 #define ID_PROGRESS 1009
 #define ID_PROFILE 1010
 #define ID_VOICE_LABEL 1011
+#define ID_SPEED 1012
+#define ID_COUNT 1013

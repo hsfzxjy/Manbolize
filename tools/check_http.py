@@ -63,7 +63,9 @@ def check(port, out, voice="formant"):
         (body_for(" "), {}, 400),
         (body_for("你好") | {"model": "other"}, {}, 404),
         (body_for("你好") | {"voice": "other"}, {}, 404),
-        (body_for("你好") | {"speed": 1.5}, {}, 400),
+        (body_for("你好") | {"speed": 1.51}, {}, 400),
+        (body_for("你好") | {"speed": 0.74}, {}, 400),
+        (body_for("你好") | {"speed": "1.25"}, {}, 400),
         (body_for("你好") | {"response_format": "mp3"}, {}, 400),
         (body_for("你好"), {"Content-Type": "text/plain"}, 415),
         (body_for("很" * 501), {}, 413),
@@ -87,6 +89,14 @@ def check(port, out, voice="formant"):
         (out / f"{index}.wav").write_bytes(audio)
         rows.append(meta)
         print(meta, flush=True)
+    tempos = []
+    for speed in (0.75, 1.50):
+        status, kind, audio = request(port, "POST", path, body_for(TEXTS[1]) | {"speed": speed})
+        assert status == 200 and kind == "audio/wav", (status, audio[:200])
+        tempos.append(measure(audio))
+        (out / f"speed-{speed:.2f}.wav").write_bytes(audio)
+    assert tempos[0]["seconds"] > tempos[1]["seconds"], tempos
+    print("Speed endpoints (0.75, 1.50)", tempos, flush=True)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         replies = list(
             pool.map(lambda _: request(port, "POST", path, body_for(TEXTS[2])), range(2))
@@ -102,6 +112,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=9880)
     p.add_argument("--out", type=Path, default=ROOT / "artifacts/http")
-    p.add_argument("--voice", default="formant")
+    p.add_argument("--voice", default="mambo")
     args = p.parse_args()
     check(args.port, args.out, args.voice)

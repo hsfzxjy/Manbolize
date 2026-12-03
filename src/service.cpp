@@ -94,10 +94,12 @@ struct Service::Impl {
                 if (auto* f = body.find("response_format");
                     f && (!f->is_string() || f->as_string() != "wav"))
                     throw Failure(400, "invalid_format", "Only wav is supported.");
-                if (auto* v = body.find("speed"); v && (!v->is_number() || v->as_double() != 1.0))
-                    throw Failure(400, "invalid_speed", "Only speed 1.0 is supported.");
-                auto audio =
-                    speech.synth(text, [&] { return stopping.load() || q.is_connection_closed(); });
+                auto* speed = body.find("speed");
+                if (speed && !speed->is_number())
+                    throw Failure(400, "invalid_speed", "Speed must be a number.");
+                auto audio = speech.synth(
+                    text, [&] { return stopping.load() || q.is_connection_closed(); },
+                    speed ? speed->as_double() : 1.0);
                 r.set_content(std::move(audio), "audio/wav");
             } catch (const Failure& e) {
                 error(r, e.status, e.code, e.what());

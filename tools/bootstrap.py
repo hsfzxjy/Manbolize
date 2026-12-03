@@ -46,6 +46,13 @@ def retrieve(url, path, sha):
 
 
 def bootstrap(installer):
+    sonic = "https://raw.githubusercontent.com/waywardgeek/sonic/b93885dcb70aae50c6f76b0fe4e0868f029a077e/"
+    for filename, sha in {
+        "sonic.c": "4a21d8086f844e3e68cb4f85961623a69d35da8ca93cf6ea704ccd125e64eaf5",
+        "sonic.h": "a2fc087b68c25141e2fb7ab56e71b111bee79cf311fcc850d492eb574c0eeffe",
+        "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    }.items():
+        retrieve(sonic + filename, CACHE / "sonic" / filename, sha)
     for name, repo, pin in REPOS:
         p = CACHE / name
         if not p.exists():

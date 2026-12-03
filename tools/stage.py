@@ -75,6 +75,7 @@ def stage(dest, voice, encoder=None):
         (".cache/ort/LICENSE", "onnxruntime-LICENSE.txt"),
         (".cache/ort/ThirdPartyNotices.txt", "onnxruntime-notices.txt"),
         (".cache/http/LICENSE", "httplib-MIT.txt"),
+        (".cache/sonic/LICENSE", "Sonic-Apache.txt"),
         (".cache/converter/LICENSE", "Genie-TTS-MIT.txt"),
         (".cache/genie/third_party/g2pm/LICENSE", "g2pm-Apache.txt"),
         (".cache/genie/third_party/jieba/LICENSE", "jieba-MIT.txt"),

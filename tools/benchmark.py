@@ -18,6 +18,7 @@ LONG = (
 
 
 def run(package, out, modes, repeats):
+    voice = json.loads((package / "voice/manifest.json").read_text(encoding="utf-8"))["name"]
     out.mkdir(parents=True, exist_ok=False)
     for mode in modes:
         folder = out / mode
@@ -38,7 +39,9 @@ def run(package, out, modes, repeats):
             for rep in range(repeats):
                 for i, text in enumerate(TEXTS):
                     start = time.perf_counter()
-                    status, _, audio = request(port, "POST", "/v1/audio/speech", payload(text))
+                    status, _, audio = request(
+                        port, "POST", "/v1/audio/speech", payload(text, voice)
+                    )
                     assert status == 200, (status, audio[:200])
                     wall = time.perf_counter() - start
                     meta = measure(audio)
@@ -48,7 +51,7 @@ def run(package, out, modes, repeats):
                     )
                     (folder / f"{len(rows) - 1}.wav").write_bytes(audio)
             start = time.perf_counter()
-            status, _, audio = request(port, "POST", "/v1/audio/speech", payload(LONG))
+            status, _, audio = request(port, "POST", "/v1/audio/speech", payload(LONG, voice))
             assert status == 200, (status, audio[:200])
             long = measure(audio)
             assert 9 < long["seconds"] < 70 and long["clip"] < 0.001, long
