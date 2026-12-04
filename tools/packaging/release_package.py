@@ -185,6 +185,7 @@ def unpack_voice(path, dest, voice):
 
 
 def installer(directory, path, owned, version, *, update=False):
+    directory, path = directory.resolve(), path.resolve()
     # These paths come from the inventory used to generate and validate all package formats.
     names = [Path(safe_name(name)) for name in sorted(owned)]
     dirs = sorted(
