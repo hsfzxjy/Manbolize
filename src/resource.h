@@ -20,5 +20,6 @@
 #define ID_PORT_CAP 1019
 #define ID_EDITOR_CAP 1020
 #define ID_AUDIO_CAP 1021
+#define ID_STOP 1022
 
 #define IDI_APP 102

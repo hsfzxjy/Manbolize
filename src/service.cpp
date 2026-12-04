@@ -30,6 +30,9 @@ struct Service::Impl {
     std::atomic_bool stopping{};
     std::thread thread;
     explicit Impl(Speech& s) : speech(s) {
+        server.set_socket_options([](socket_t socket) {
+            httplib::set_socket_opt(socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1);
+        });
         server.new_task_queue = []() { return new httplib::ThreadPool(4, 4, 8); };
         server.set_payload_max_length(std::numeric_limits<size_t>::max());
         server.set_read_timeout(5, 0);

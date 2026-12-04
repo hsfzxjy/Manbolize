@@ -117,10 +117,11 @@ void Studio::layout() {
             r.bottom += dy;
         }
         if (id == ID_COUNT || id == ID_STATUS) r.right += dx;
-        if (id == ID_OPEN || id == ID_GENERATE || id == ID_CANCEL || id == ID_PLAY || id == ID_SAVE)
+        if (id == ID_OPEN || id == ID_GENERATE || id == ID_CANCEL || id == ID_PLAY || id == ID_STOP ||
+            id == ID_SAVE)
             OffsetRect(&r, dx, 0);
         if (id == ID_COUNT || id == ID_CANCEL || id == ID_GENERATE || id == ID_PROGRESS ||
-            id == ID_AUDIO_CAP || id == ID_STATUS || id == ID_PLAY || id == ID_SAVE ||
+            id == ID_AUDIO_CAP || id == ID_STATUS || id == ID_PLAY || id == ID_STOP || id == ID_SAVE ||
             id == ID_NETWORK_CAP || id == ID_HTTP || id == ID_PORT_CAP || id == ID_PORT)
             OffsetRect(&r, 0, dy);
         if (id == ID_SPEED) r.bottom = r.top + units(0, 0, 0, 106).bottom;
@@ -150,19 +151,17 @@ HBRUSH Studio::color(HDC dc, HWND child) const {
     SetTextColor(dc, fg);
     return b;
 }
-void Studio::preview(const Recording* audio) {
-    has_audio = audio != nullptr;
+void Studio::preview(em_core* core, const em_state& state) {
+    has_audio = state.bins != 0;
     waveform.fill(0);
-    if (audio) {
-        std::array<short, 256> buffer;
-        for (size_t i = 0; i < waveform.size(); ++i) {
-            auto pos = (audio->pcm.size() / 2 / waveform.size() * i) * 2;
-            auto n = audio->pcm.read(pos, reinterpret_cast<char*>(buffer.data()), sizeof(buffer)) /
-                     sizeof(short);
-            float peak = 0;
-            for (size_t j = 0; j < n; ++j)
-                peak = std::max(peak, std::abs(static_cast<float>(buffer[j])) / 32768.f);
-            waveform[i] = std::sqrt(peak);
+    if (has_audio) {
+        std::array<int16_t, 8192 * 2> peaks;
+        auto n = em_waveform(core, state.take, state.stride, 0, 8192, peaks.data());
+        for (int i = 0; i < n; ++i) {
+            auto index = static_cast<size_t>(i) * waveform.size() / n;
+            auto peak = std::max(-static_cast<float>(peaks[2 * i]),
+                                 static_cast<float>(peaks[2 * i + 1])) / 32768.f;
+            waveform[index] = std::max(waveform[index], std::sqrt(peak));
         }
     }
     if (window) InvalidateRect(window, nullptr, FALSE);
@@ -217,7 +216,7 @@ void Studio::button(const DRAWITEMSTRUCT& item) const {
     auto dc = item.hDC;
     auto box = item.rcItem;
     bool disabled = item.itemState & ODS_DISABLED, pressed = item.itemState & ODS_SELECTED;
-    auto parent = id == ID_PROFILE ? forest : (id == ID_PLAY || id == ID_SAVE ? pale : canvas);
+    auto parent = id == ID_PROFILE ? forest : (id == ID_PLAY || id == ID_STOP || id == ID_SAVE ? pale : canvas);
     COLORREF bg = RGB(255, 255, 255), fg = ink, edge = line;
     if (id == ID_GENERATE) {
         bg = leaf;

@@ -17,28 +17,19 @@
 #include "text/segmenter.hpp"
 
 using namespace std::chrono_literals;
-std::wstring wide(const std::string& text) {
-    if (text.empty()) return {};
-    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
-                                static_cast<int>(text.size()), nullptr, 0);
-    if (!n) throw Failure(400, "invalid_text", "Use valid UTF-8 text.");
-    std::wstring out(n, 0);
-    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()),
-                        out.data(), n);
-    return out;
+namespace {
+using Clock = std::chrono::steady_clock;
+double milliseconds(Clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 }
-std::string utf8(const std::wstring& text) {
-    if (text.empty()) return {};
-    int n = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(),
-                                static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
-    if (!n) throw Failure(400, "invalid_text", "Invalid Unicode.");
-    std::string out(n, 0);
-    WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()),
-                        out.data(), n, nullptr, nullptr);
-    return out;
-}
+}  // namespace
+
 void Speech::load(bool intel, const std::filesystem::path& index) {
     try {
+        auto start = Clock::now();
+        wchar_t profile_path[32768];
+        auto length = GetEnvironmentVariableW(L"EASYMANBO_PROFILE", profile_path, 32768);
+        if (length && length < 32768) profile.open(std::filesystem::path(profile_path), std::ios::app);
         enumerate(devices);
         namespace fs = std::filesystem;
         auto root = fs::absolute(index).parent_path();
@@ -95,14 +86,33 @@ void Speech::load(bool intel, const std::filesystem::path& index) {
             false;  // The complete package digest check above includes external weights.
         config.session.intra_op_threads = 4;
         config.session.enable_io_binding = false;
+#ifdef EM_EXPERIMENTS
+        wchar_t binding[3];
+        config.session.enable_io_binding =
+            GetEnvironmentVariableW(L"EASYMANBO_ORT_BINDING", binding, 3) == 1 && binding[0] == L'1';
+        wchar_t threads[4];
+        if (GetEnvironmentVariableW(L"EASYMANBO_ORT_THREADS", threads, 4) == 1 && threads[0] >= L'1' &&
+            threads[0] <= L'8')
+            config.session.intra_op_threads = threads[0] - L'0';
+#endif
+        auto startup = profile.is_open() ? milliseconds(start) : 0.0;
         genie::SessionFactory factory = [this, intel](const std::string& path,
                                                       const genie::SessionConfig& settings) {
-            if (intel) return intel_session(path, settings, devices);
-            return genie::create_session(path, settings);
+            auto start = Clock::now();
+            auto session =
+                intel ? intel_session(path, settings, devices) : genie::create_session(path, settings);
+            if (profile.is_open())
+                profile << "{\"model\":"
+                        << genie::json::Value(std::filesystem::path(path).filename().string()).dump()
+                        << ",\"init_ms\":" << milliseconds(start) << "}\n";
+            return session;
         };
         engine = std::make_unique<genie::Engine>(utf8((root / "voice").wstring()), factory, config);
         voice_id = id;
         if (id == "mambo") voice_label = "曼波 Mambo";
+        if (profile.is_open())
+            profile << "{\"startup_ms\":" << milliseconds(start) << ",\"verify_ms\":" << startup
+                    << ",\"engine\":" << engine->load_timing().to_json() << "}" << std::endl;
         ready = true;
     } catch (const std::exception& e) {
         load_error = e.what();
@@ -168,17 +178,21 @@ class Passages {
 };
 }  // namespace
 std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<bool()>& cancelled,
-                                         double speed, const std::function<void(size_t)>& progress) {
+                                         double speed, const std::function<void(size_t)>& progress,
+                                         std::shared_ptr<Recording> audio,
+                                         const std::function<void(const short*, size_t)>& pcm) {
     if (!std::isfinite(speed) || speed < 0.75 || speed > 1.5)
         throw Failure(400, "invalid_speed", "Speed must be between 0.75 and 1.50.");
     if (!ready) throw Failure(503, "not_ready", "Voice is loading or unavailable.");
     std::unique_lock lock(slot, std::try_to_lock);
     if (!lock.owns_lock()) throw Failure(429, "busy", "Another synthesis is in progress.");
     auto interrupted = [&] { return stopping || cancelled(); };
+    auto start = Clock::now();
+    double pcm_ms = 0;
     Passages source(std::move(input));
     auto batch = source.next(interrupted);
     if (batch.empty()) throw Failure(400, "invalid_text", "请输入要朗读的文字。");
-    auto audio = std::make_shared<Recording>();
+    if (!audio) audio = std::make_shared<Recording>();
     using Sonic = std::unique_ptr<sonicStreamStruct, decltype(&sonicDestroyStream)>;
     Sonic tempo(speed == 1.0 ? nullptr : sonicCreateStream(32000, 1), sonicDestroyStream);
     if (speed != 1.0 && !tempo) throw Failure(500, "tempo_error", "Cannot initialize tempo.");
@@ -186,18 +200,22 @@ std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<b
         sonicSetSpeed(tempo.get(), static_cast<float>(speed));
         sonicSetQuality(tempo.get(), 1);
     }
+    auto append = [&](const short* data, size_t count) {
+        audio->pcm.append(data, count * sizeof(short));
+        if (pcm) pcm(data, count);
+    };
     auto drain = [&] {
         std::array<short, 4096> buffer;
         while (sonicSamplesAvailable(tempo.get())) {
             int n =
                 sonicReadShortFromStream(tempo.get(), buffer.data(), static_cast<int>(buffer.size()));
             if (n <= 0) throw Failure(500, "tempo_error", "Incomplete tempo output.");
-            audio->pcm.append(buffer.data(), n * sizeof(short));
+            append(buffer.data(), n);
         }
     };
     auto write = [&](const short* data, int count) {
         if (!tempo)
-            audio->pcm.append(data, count * sizeof(short));
+            append(data, count);
         else {
             if (!sonicWriteShortToStream(tempo.get(), data, count))
                 throw Failure(500, "tempo_error", "Cannot adjust tempo.");
@@ -224,6 +242,7 @@ std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<b
                 if (!channel->pop(chunk, 50ms)) continue;
                 if (chunk.sample_rate != 32000 || chunk.samples.empty())
                     throw Failure(500, "invalid_audio", "Invalid audio format.");
+                auto pcm_start = Clock::now();
                 std::array<short, 4096> block;
                 for (size_t i = 0; i < chunk.samples.size();) {
                     auto count = std::min(block.size(), chunk.samples.size() - i);
@@ -238,6 +257,7 @@ std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<b
                 }
                 ++completed;
                 if (progress) progress(completed);
+                pcm_ms += milliseconds(pcm_start);
                 deadline = std::chrono::steady_clock::now() + 180s;
             }
         } catch (...) {
@@ -248,11 +268,14 @@ std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<b
             }
             throw;
         }
-        if (auto* f = channel->footer(); f && f->error) {
-            if (f->error->code() == genie::ErrorCode::InvalidArgument ||
-                f->error->code() == genie::ErrorCode::Unsupported)
-                throw Failure(400, "unsupported_input", f->error->what());
-            throw Failure(500, "inference_error", "Local inference failed.");
+        if (auto* f = channel->footer()) {
+            if (f->error) {
+                if (f->error->code() == genie::ErrorCode::InvalidArgument ||
+                    f->error->code() == genie::ErrorCode::Unsupported)
+                    throw Failure(400, "unsupported_input", f->error->what());
+                throw Failure(500, "inference_error", "Local inference failed.");
+            }
+            if (profile.is_open()) profile << "{\"batch\":" << f->timing.to_json() << "}\n";
         }
         if (completed != expected) throw Failure(500, "incomplete_audio", "朗读未完成，请重新生成。");
         batch = source.next(interrupted);
@@ -268,5 +291,8 @@ std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<b
     if (!audio->pcm.size()) throw Failure(500, "empty_audio", "Engine returned empty audio.");
     audio->finish();
     if (before == devices.npu_runs.load() + devices.gpu_runs.load()) ++devices.cpu_requests;
+    if (profile.is_open())
+        profile << "{\"synthesis_ms\":" << milliseconds(start) << ",\"pcm_ms\":" << pcm_ms
+                << ",\"segments\":" << completed << "}" << std::endl;
     return audio;
 }

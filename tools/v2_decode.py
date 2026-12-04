@@ -26,4 +26,52 @@ text = (
 """
     + text[end:]
 )
+text = text.replace(
+    "StageState read_output(const std::vector<Tensor>& outputs,",
+    "StageState read_output(auto& outputs,",
+)
+text = text.replace(
+    "    while (executions < options_.max_iterations) {",
+    """#ifdef EM_EXPERIMENTS
+    const bool trial_copy = std::getenv("EASYMANBO_KV_COPY") != nullptr;
+#endif
+    double prepare_ms = 0, model_ms = 0, state_ms = 0;
+    auto now = std::chrono::steady_clock::now;
+    auto ms = [](auto time) {
+        return std::chrono::duration<double, std::milli>(time).count();
+    };
+    while (executions < options_.max_iterations) {""",
+)
+text = text.replace(
+    "        const auto feed = build_stage_feed(stage, state);\n"
+    "        const auto outputs = stage.run(feed);",
+    """        auto began = now();
+        const auto feed = build_stage_feed(stage, state);
+        auto bound = now();
+        auto outputs = stage.run(feed);
+        auto inferred = now();
+        prepare_ms += ms(bound - began);
+        model_ms += ms(inferred - bound);""",
+)
+text = text.replace(
+    '        state = read_output(outputs, stage_specs, "stage decoder");\n'
+    "        stopped = read_stop_condition(outputs, stage_specs);",
+    """        stopped = read_stop_condition(outputs, stage_specs);
+        // Moving a const Tensor copies its entire buffer. These outputs are dead after this step.
+#ifdef EM_EXPERIMENTS
+        if (trial_copy)
+            state = read_output(std::as_const(outputs), stage_specs, "stage decoder");
+        else
+#endif
+            state = read_output(outputs, stage_specs, "stage decoder");
+        state_ms += ms(now() - inferred);""",
+)
+text = text.replace(
+    "    result.iterations = executions;",
+    """    report.record("t2s/stage_feed", prepare_ms, executions);
+    report.record("t2s/stage_model", model_ms, executions);
+    report.record("t2s/stage_output", state_ms, executions);
+    result.iterations = executions;""",
+)
+text = "#include <cstdlib>\n#include <utility>\n" + text
 target.write_text(text, encoding="utf-8")

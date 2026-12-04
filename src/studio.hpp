@@ -4,7 +4,7 @@
 #include <array>
 #include <vector>
 
-#include "recording.hpp"
+#include "core.h"
 
 class Studio {
     struct Item {
@@ -29,5 +29,5 @@ class Studio {
     void draw(HDC dc) const;
     void button(const DRAWITEMSTRUCT& item) const;
     HBRUSH color(HDC dc, HWND child) const;
-    void preview(const Recording* audio);
+    void preview(em_core* core, const em_state& state);
 };

@@ -2,12 +2,14 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 
 // The OS deletes the scratch file on last close, including after abnormal termination.
 class ScratchFile {
     void* handle;
+    mutable std::mutex io;
     uint64_t length = 0;
 
    public:
@@ -15,7 +17,7 @@ class ScratchFile {
     ~ScratchFile();
     ScratchFile(const ScratchFile&) = delete;
     ScratchFile& operator=(const ScratchFile&) = delete;
-    uint64_t size() const { return length; }
+    uint64_t size() const;
     void append(const void* data, size_t count);
     size_t read(uint64_t offset, char* data, size_t capacity) const;
 };

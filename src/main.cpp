@@ -1,44 +1,31 @@
 #include <windows.h>
 
-#include <algorithm>
 #include <array>
 #include <commctrl.h>
 #include <commdlg.h>
+#include <cstring>
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <mmsystem.h>
+#include <memory>
 #include <shellapi.h>
-#include <thread>
 
+#include "core.h"
 #include "resource.h"
-#include "service.hpp"
-#include "speech.hpp"
 #include "studio.hpp"
+#include "unicode.hpp"
 
 namespace {
-constexpr UINT loaded = WM_APP + 1, finished = WM_APP + 2, progress = WM_APP + 3;
 constexpr std::array rates{0.75, 0.90, 1.00, 1.10, 1.25, 1.50};
+using Core = std::unique_ptr<em_core, decltype(&em_destroy)>;
 struct Window {
-    Speech speech;
-    Service service{speech};
-    std::thread loading, worker;
-    std::atomic_bool cancel{};
-    bool intel = true, closing = false;
-    HWAVEOUT playback = nullptr;
-    struct Block {
-        WAVEHDR header{};
-        std::array<char, 16384> bytes;
-    };
-    std::array<Block, 2> blocks{};
-    uint64_t play_pos = 0;
+    Core core{em_create(), em_destroy};
+    em_state state{};
+    bool intel = true;
     int rate_index = 2;
     Studio studio;
-    std::filesystem::path index = L"files.json", next_index;
-    std::wstring draft;
-    std::shared_ptr<Recording> wav, result;
-    std::string error;
-    std::filesystem::path manuscript;
+    std::filesystem::path index, manuscript;
+    std::wstring draft, shown;
 };
 std::wstring value(HWND h, int id) {
     auto c = GetDlgItem(h, id);
@@ -51,47 +38,6 @@ void show_count(HWND h) {
     SetDlgItemTextW(h, ID_COUNT,
                     std::format(L"{} 字符", GetWindowTextLengthW(GetDlgItem(h, ID_TEXT))).c_str());
 }
-void stop_playback(HWND h, Window& w) {
-    if (!w.playback) return;
-    waveOutReset(w.playback);
-    for (auto& block : w.blocks)
-        if (block.header.dwFlags & WHDR_PREPARED)
-            waveOutUnprepareHeader(w.playback, &block.header, sizeof(WAVEHDR));
-    waveOutClose(w.playback);
-    w.playback = nullptr;
-    SetDlgItemTextW(h, ID_PLAY, L"播放(&P)");
-}
-bool queue_audio(Window& w, Window::Block& block) {
-    if (block.header.dwFlags & WHDR_PREPARED)
-        waveOutUnprepareHeader(w.playback, &block.header, sizeof(WAVEHDR));
-    block.header = {};
-    if (w.play_pos >= w.wav->pcm.size()) return true;
-    auto n = w.wav->pcm.read(w.play_pos, block.bytes.data(), block.bytes.size());
-    block.header.lpData = block.bytes.data();
-    block.header.dwBufferLength = static_cast<DWORD>(n);
-    if (waveOutPrepareHeader(w.playback, &block.header, sizeof(WAVEHDR)) != MMSYSERR_NOERROR ||
-        waveOutWrite(w.playback, &block.header, sizeof(WAVEHDR)) != MMSYSERR_NOERROR)
-        return false;
-    w.play_pos += n;
-    return true;
-}
-void play(HWND h, Window& w) {
-    if (w.playback) {
-        stop_playback(h, w);
-        return;
-    }
-    if (!w.wav) return;
-    WAVEFORMATEX format{WAVE_FORMAT_PCM, 1, 32000, 64000, 2, 16, 0};
-    w.play_pos = 0;
-    if (waveOutOpen(&w.playback, WAVE_MAPPER, &format, reinterpret_cast<DWORD_PTR>(h), 0,
-                    CALLBACK_WINDOW) == MMSYSERR_NOERROR &&
-        queue_audio(w, w.blocks[0]) && queue_audio(w, w.blocks[1]))
-        SetDlgItemTextW(h, ID_PLAY, L"停止播放(&P)");
-    else {
-        stop_playback(h, w);
-        status(h, L"无法播放，请检查音频输出设备。");
-    }
-}
 void source_controls(HWND h, Window& w) {
     EnableWindow(GetDlgItem(h, ID_TEXT), w.manuscript.empty());
     SetDlgItemTextW(h, ID_OPEN, w.manuscript.empty() ? L"打开文稿…" : L"返回编辑");
@@ -100,24 +46,64 @@ void source_controls(HWND h, Window& w) {
     else
         SetDlgItemTextW(h, ID_COUNT, w.manuscript.filename().c_str());
 }
-void controls(HWND h, Window& w, bool running) {
-    EnableWindow(GetDlgItem(h, ID_GENERATE), w.speech.ready && !running);
-    EnableWindow(GetDlgItem(h, ID_CANCEL), running);
+bool playing(const em_state& s) { return s.transport == EM_PLAYING || s.transport == EM_BUFFERING; }
+void refresh(HWND h, Window& w) {
+    em_state s{};
+    if (!em_snapshot(w.core.get(), &s)) return;
+    bool running = s.flags & EM_GENERATING, loading = s.flags & EM_LOADING;
+    bool http_busy = s.flags & EM_HTTP_BUSY, ready = s.flags & EM_READY;
+    bool cancelling = s.flags & EM_CANCELLING;
+    EnableWindow(GetDlgItem(h, ID_GENERATE), ready && !running);
+    EnableWindow(GetDlgItem(h, ID_CANCEL), running && !cancelling);
     EnableWindow(GetDlgItem(h, ID_SPEED), !running);
     EnableWindow(GetDlgItem(h, ID_OPEN), !running);
-    ShowWindow(GetDlgItem(h, ID_PROGRESS), running ? SW_SHOW : SW_HIDE);
-    EnableWindow(GetDlgItem(h, ID_PROFILE),
-                 !running && !w.loading.joinable() && IsDlgButtonChecked(h, ID_HTTP) != BST_CHECKED);
-    for (int id : {ID_PLAY, ID_SAVE})
-        EnableWindow(GetDlgItem(h, id), static_cast<bool>(w.wav) && !running);
-    SendDlgItemMessageW(h, ID_PROGRESS, PBM_SETMARQUEE, running, 50);
-}
-void failure(HWND h, const std::string& message) {
-    try {
-        MessageBoxW(h, wide(message).c_str(), L"EasyManbo", MB_ICONWARNING);
-    } catch (...) {
-        MessageBoxW(h, L"本地引擎出错。", L"EasyManbo", MB_ICONWARNING);
+    EnableWindow(GetDlgItem(h, ID_PROFILE), !running && !loading && !s.port && !http_busy);
+    EnableWindow(GetDlgItem(h, ID_HTTP), !http_busy && (ready || s.port));
+    EnableWindow(GetDlgItem(h, ID_PORT), !s.port && !http_busy);
+    CheckDlgButton(h, ID_HTTP, s.port ? BST_CHECKED : BST_UNCHECKED);
+    EnableWindow(GetDlgItem(h, ID_PLAY), !cancelling && (s.available || playing(s)));
+    EnableWindow(GetDlgItem(h, ID_STOP), !cancelling && s.transport != EM_STOPPED);
+    EnableWindow(GetDlgItem(h, ID_SAVE), (s.flags & EM_COMPLETE) && !(s.flags & EM_EXPORTING));
+    if (running != static_cast<bool>(w.state.flags & EM_GENERATING)) {
+        ShowWindow(GetDlgItem(h, ID_PROGRESS), running ? SW_SHOW : SW_HIDE);
+        SendDlgItemMessageW(h, ID_PROGRESS, PBM_SETMARQUEE, running, 50);
     }
+    if (s.transport != w.state.transport)
+        SetDlgItemTextW(h, ID_PLAY,
+                        playing(s)                 ? L"暂停(&P)"
+                        : s.transport == EM_PAUSED ? L"继续(&P)"
+                                                   : L"播放(&P)");
+    if (loading != static_cast<bool>(w.state.flags & EM_LOADING) ||
+        std::strcmp(s.voice, w.state.voice) != 0)
+        SetDlgItemTextW(h, ID_VOICE_LABEL,
+                        loading ? L"正在载入…"
+                        : ready ? wide(s.voice).c_str()
+                                : L"音色不可用");
+    if (s.take != w.state.take || s.bins != w.state.bins || s.stride != w.state.stride)
+        w.studio.preview(w.core.get(), s);
+    std::wstring line;
+    if (cancelling)
+        line = L"正在取消…";
+    else if (*s.message)
+        line = wide(s.message);
+    else if (loading)
+        line = L"正在载入音色…";
+    else if (s.flags & EM_EXPORTING)
+        line = L"正在保存…";
+    else if (running)
+        line = std::format(L"已生成 {} 段\r\n{:.1f} / {:.1f} 秒", s.segments, s.position / 32000.0,
+                           s.available / 32000.0);
+    else if (s.flags & EM_COMPLETE)
+        line = std::format(L"{:.2f} 秒  ·  {:.2f} ×", s.available / 32000.0, rates[w.rate_index]);
+    else if (s.port)
+        line = L"本地服务已开启。";
+    else if (ready)
+        line = L"就绪";
+    if (w.shown != line) {
+        status(h, line);
+        w.shown = std::move(line);
+    }
+    w.state = s;
 }
 LRESULT CALLBACK editor_keys(HWND edit, UINT m, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
     if (m == WM_KEYDOWN && (GetKeyState(VK_CONTROL) & 0x8000)) {
@@ -150,7 +136,6 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             SendMessageW(h, WM_SETICON, size, reinterpret_cast<LPARAM>(icon));
         }
         w->studio.init(h);
-        w->studio.preview(w->wav.get());
         for (auto rate : rates) {
             auto label = std::format(L"{:.2f} ×", rate);
             SendDlgItemMessageW(h, ID_SPEED, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(label.c_str()));
@@ -160,12 +145,10 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         SetDlgItemInt(h, ID_PORT, 9880, FALSE);
         SetDlgItemTextW(h, ID_TEXT, w->manuscript.empty() ? w->draft.c_str() : w->manuscript.c_str());
         source_controls(h, *w);
-        controls(h, *w, false);
-        EnableWindow(GetDlgItem(h, ID_PROFILE), FALSE);
-        w->loading = std::thread([w, h] {
-            w->speech.load(w->intel, w->index);
-            PostMessageW(h, loaded, 0, 0);
-        });
+        ShowWindow(GetDlgItem(h, ID_PROGRESS), SW_HIDE);
+        em_load(w->core.get(), utf8(w->index.wstring()).c_str(), w->intel);
+        refresh(h, *w);
+        SetTimer(h, 1, 75, nullptr);
         SetFocus(GetDlgItem(h, w->manuscript.empty() ? ID_TEXT : ID_OPEN));
         return FALSE;
     }
@@ -193,46 +176,8 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             w->studio.min_size(*reinterpret_cast<MINMAXINFO*>(lp));
             return TRUE;
     }
-    if (m == progress) {
-        if (!w->cancel && w->worker.joinable()) status(h, std::format(L"正在朗读 · 已完成 {} 段", wp));
-        return TRUE;
-    }
-    if (m == MM_WOM_DONE && w->playback && reinterpret_cast<HWAVEOUT>(wp) == w->playback) {
-        for (auto& block : w->blocks)
-            if (reinterpret_cast<LPARAM>(&block.header) == lp && (block.header.dwFlags & WHDR_DONE)) {
-                if (!queue_audio(*w, block)) {
-                    stop_playback(h, *w);
-                    status(h, L"播放设备不可用。");
-                }
-                break;
-            }
-        if (std::none_of(w->blocks.begin(), w->blocks.end(),
-                         [](const auto& b) { return b.header.dwFlags & WHDR_INQUEUE; }))
-            stop_playback(h, *w);
-        return TRUE;
-    }
-    if (m == loaded) {
-        w->loading.join();
-        controls(h, *w, false);
-        if (!w->speech.ready) {
-            status(h, L"载入失败。请检查程序目录中的 voice 音色包。");
-            if (!w->closing) failure(h, w->speech.load_error);
-        } else {
-            SetDlgItemTextW(h, ID_VOICE_LABEL, wide(w->speech.voice_label).c_str());
-            status(h, L"就绪");
-        }
-    } else if (m == finished) {
-        w->worker.join();
-        if (w->error.empty()) {
-            w->wav = std::move(w->result);
-            w->studio.preview(w->wav.get());
-            status(h, std::format(L"{:.2f} 秒  ·  {:.2f} ×", w->wav->pcm.size() / 64000.0,
-                                  rates[w->rate_index]));
-        } else {
-            status(h, L"生成已停止。");
-            if (!w->cancel && !w->closing) failure(h, w->error);
-        }
-        controls(h, *w, false);
+    if (m == WM_TIMER) {
+        refresh(h, *w);
     } else if (m == WM_COMMAND) {
         switch (LOWORD(wp)) {
             case ID_TEXT:
@@ -246,9 +191,7 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 }
                 break;
             case ID_PROFILE: {
-                if (w->loading.joinable() || w->worker.joinable() ||
-                    IsDlgButtonChecked(h, ID_HTTP) == BST_CHECKED)
-                    break;
+                if (w->state.flags & (EM_LOADING | EM_GENERATING | EM_HTTP_BUSY) || w->state.port) break;
                 wchar_t file[32768] = L"files.json";
                 OPENFILENAMEW picker{sizeof(picker)};
                 picker.hwndOwner = h;
@@ -257,15 +200,11 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 picker.lpstrFilter = L"EasyManbo 音色清单 (files.json)\0files.json\0\0";
                 picker.lpstrTitle = L"选择已获授权的本地音色包中的 files.json";
                 picker.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-                if (GetOpenFileNameW(&picker)) {
-                    w->next_index = file;
-                    if (w->manuscript.empty()) w->draft = value(h, ID_TEXT);
-                    PostMessageW(h, WM_CLOSE, 0, 0);
-                }
+                if (GetOpenFileNameW(&picker)) em_load(w->core.get(), utf8(file).c_str(), w->intel);
                 break;
             }
             case ID_OPEN: {
-                if (w->worker.joinable()) break;
+                if (w->state.flags & EM_GENERATING) break;
                 if (w->manuscript.empty()) {
                     wchar_t path[32768] = L"*.txt";
                     OPENFILENAMEW f{sizeof(f)};
@@ -287,48 +226,19 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 break;
             }
             case ID_GENERATE: {
-                if (!w->speech.ready || w->worker.joinable()) break;
-                if (w->manuscript.empty()) show_count(h);
-                auto text = value(h, ID_TEXT);
-                w->cancel = false;
-                w->error.clear();
-                w->result.reset();
-                stop_playback(h, *w);
-                controls(h, *w, true);
-                status(h, L"正在生成语音…");
-                w->worker = std::thread([w, h, text, speed = rates[w->rate_index]] {
-                    try {
-                        std::string typed;
-                        std::ifstream file;
-                        TextReader read;
-                        if (w->manuscript.empty()) {
-                            typed = utf8(text);
-                            read = from_text(typed);
-                        } else {
-                            file.open(w->manuscript, std::ios::binary);
-                            if (!file) throw std::runtime_error("无法打开文稿，请检查文件位置。");
-                            read = [&](char* out, size_t capacity) {
-                                file.read(out, capacity);
-                                if (file.bad()) throw std::runtime_error("无法读取文稿。");
-                                return static_cast<size_t>(file.gcount());
-                            };
-                        }
-                        w->result = w->speech.synth(
-                            std::move(read), [w] { return w->cancel.load(); }, speed,
-                            [h](size_t n) { PostMessageW(h, progress, n, 0); });
-                    } catch (const std::exception& e) {
-                        w->error = e.what();
-                    }
-                    PostMessageW(h, finished, 0, 0);
-                });
+                auto input = w->manuscript.empty() ? value(h, ID_TEXT) : w->manuscript.wstring();
+                em_generate(w->core.get(), utf8(input).c_str(), !w->manuscript.empty(),
+                            rates[w->rate_index], true);
                 break;
             }
             case ID_CANCEL:
-                w->cancel = true;
-                status(h, L"正在取消…");
+                em_cancel(w->core.get());
                 break;
             case ID_PLAY:
-                play(h, *w);
+                em_control(w->core.get(), playing(w->state) ? EM_PAUSE : EM_PLAY, 0);
+                break;
+            case ID_STOP:
+                em_control(w->core.get(), EM_STOP, 0);
                 break;
             case ID_SAVE: {
                 wchar_t path[32768] = L"朗读.wav";
@@ -339,32 +249,16 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 f.nMaxFile = 32768;
                 f.lpstrDefExt = L"wav";
                 f.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-                if (GetSaveFileNameW(&f)) {
-                    try {
-                        w->wav->save(path);
-                        status(h, L"音频已保存。");
-                    } catch (const std::exception& e) {
-                        failure(h, e.what());
-                    }
-                }
+                if (GetSaveFileNameW(&f)) em_export(w->core.get(), utf8(path).c_str());
                 break;
             }
             case ID_HTTP: {
-                bool on = IsDlgButtonChecked(h, ID_HTTP) == BST_CHECKED;
                 auto port = GetDlgItemInt(h, ID_PORT, nullptr, FALSE);
-                if (on && (port < 1 || port > 65535 || !w->service.start(port))) {
-                    CheckDlgButton(h, ID_HTTP, BST_UNCHECKED);
-                    on = false;
-                    status(h, L"无法监听该端口，请选择其他端口。");
-                } else if (on)
-                    status(h, L"本地服务已开启。");
-                else {
-                    w->service.stop();
-                    status(h, L"本地服务已关闭。");
+                if (IsDlgButtonChecked(h, ID_HTTP) == BST_CHECKED) {
+                    if (port > 0 && port <= 65535) em_http(w->core.get(), port);
+                } else {
+                    em_http(w->core.get(), 0);
                 }
-                EnableWindow(GetDlgItem(h, ID_PORT), !on);
-                EnableWindow(GetDlgItem(h, ID_PROFILE),
-                             !on && !w->worker.joinable() && !w->loading.joinable());
                 break;
             }
             case IDCANCEL:
@@ -374,17 +268,13 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 return FALSE;
         }
     } else if (m == WM_CLOSE) {
-        w->closing = true;
-        w->cancel = true;
-        w->speech.stopping = true;
-        ShowWindow(h, SW_HIDE);
-    } else
-        return FALSE;
-    if (w->closing && !w->worker.joinable() && !w->loading.joinable()) {
-        stop_playback(h, *w);
-        w->service.stop();
+        KillTimer(h, 1);
         EndDialog(h, 0);
+        return TRUE;
+    } else {
+        return FALSE;
     }
+    if (m == WM_COMMAND) refresh(h, *w);
     return TRUE;
 }
 }  // namespace
@@ -420,46 +310,42 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int) {
                 return 2;
         }
         LocalFree(argv);
+        index = std::filesystem::absolute(index);
+        Window w;
+        if (!w.core) return 1;
+        w.intel = intel;
+        w.index = index;
         if (serve || !text.empty()) {
-            Window w;
-            w.speech.load(intel, index);
-            if (!w.speech.ready) {
-                std::ofstream("engine-error.log") << w.speech.load_error;
+            auto core = w.core.get();
+            auto wait = [core](uint32_t mask) {
+                em_state s{};
+                while (em_snapshot(core, &s) == 1 && (s.flags & mask)) Sleep(20);
+                return s;
+            };
+            if (em_load(core, utf8(index.wstring()).c_str(), intel) != 1) return 3;
+            auto state = wait(EM_LOADING);
+            if (!(state.flags & EM_READY)) {
+                std::ofstream("engine-error.log") << state.message;
                 return 3;
             }
             if (serve) {
-                if (port < 1 || port > 65535 || !w.service.start(port)) return 4;
+                if (port < 1 || port > 65535 || em_http(core, port) != 1 || !wait(EM_HTTP_BUSY).port)
+                    return 4;
                 Sleep(INFINITE);
             }
             if (output.empty()) return 2;
-            auto input = utf8(text);
-            auto audio = w.speech.synth(from_text(input), [] { return false; });
-            audio->save(output);
+            auto destination = std::filesystem::absolute(output);
+            if (em_generate(core, utf8(text).c_str(), false, 1.0, false) != 1 ||
+                !(wait(EM_GENERATING).flags & EM_COMPLETE) ||
+                em_export(core, utf8(destination.wstring()).c_str()) != 1 ||
+                std::string(wait(EM_EXPORTING).message) != "音频已保存。")
+                return 1;
             return 0;
         }
         INITCOMMONCONTROLSEX ic{sizeof(ic), ICC_PROGRESS_CLASS | ICC_STANDARD_CLASSES};
         InitCommonControlsEx(&ic);
-        std::wstring draft;
-        std::shared_ptr<Recording> last_audio;
-        std::filesystem::path manuscript;
-        int rate_index = 2;
-        for (;;) {
-            Window w;
-            w.index = index;
-            w.intel = intel;
-            w.rate_index = rate_index;
-            w.draft = std::move(draft);
-            w.manuscript = std::move(manuscript);
-            w.wav = std::move(last_audio);
-            auto result = DialogBoxParamW(instance, MAKEINTRESOURCEW(ID_MAIN), nullptr, dialog,
-                                          reinterpret_cast<LPARAM>(&w));
-            if (w.next_index.empty()) return static_cast<int>(result);
-            index = std::move(w.next_index);
-            rate_index = w.rate_index;
-            draft = std::move(w.draft);
-            manuscript = std::move(w.manuscript);
-            last_audio = std::move(w.wav);
-        }
+        return static_cast<int>(DialogBoxParamW(instance, MAKEINTRESOURCEW(ID_MAIN), nullptr, dialog,
+                                                reinterpret_cast<LPARAM>(&w)));
     } catch (const std::exception& e) {
         std::ofstream("engine-error.log") << e.what();
         return 1;

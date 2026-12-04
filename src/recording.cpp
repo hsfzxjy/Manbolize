@@ -37,12 +37,18 @@ ScratchFile::ScratchFile() {
         throw std::runtime_error("无法创建临时文件，请检查临时目录和可用空间。");
 }
 ScratchFile::~ScratchFile() { CloseHandle(handle); }
+uint64_t ScratchFile::size() const {
+    std::lock_guard lock(io);
+    return length;
+}
 void ScratchFile::append(const void* data, size_t count) {
+    std::lock_guard lock(io);
     seek(handle, length);
     write_bytes(handle, data, count);
     length += count;
 }
 size_t ScratchFile::read(uint64_t offset, char* data, size_t capacity) const {
+    std::lock_guard lock(io);
     if (offset >= length || !capacity) return 0;
     auto count = static_cast<DWORD>(std::min<uint64_t>({capacity, length - offset, MAXDWORD}));
     seek(handle, offset);
