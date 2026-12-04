@@ -1,12 +1,18 @@
 #![windows_subsystem = "windows"]
 
+mod audio;
+mod commands;
+mod workspace;
+
+use commands::{Profile, Studio};
 use serde::Serialize;
 use std::{
     ffi::{c_char, c_void, CStr, CString},
     path::{Path, PathBuf},
     ptr::NonNull,
+    sync::Arc,
 };
-use tauri::{Manager, State, WebviewWindow};
+use tauri::{Emitter, Manager, State, WebviewWindow};
 
 #[repr(C)]
 struct RawState {
@@ -37,31 +43,22 @@ extern "C" {
     fn em_create() -> *mut c_void;
     fn em_destroy(core: *mut c_void);
     fn em_load(core: *mut c_void, index: *const c_char, intel: i32) -> i32;
-    fn em_generate(
-        core: *mut c_void,
-        source: *const c_char,
-        file: i32,
-        speed: f64,
-        autoplay: i32,
-    ) -> i32;
     fn em_cancel(core: *mut c_void) -> i32;
     fn em_snapshot(core: *mut c_void, state: *mut RawState) -> i32;
-    fn em_control(core: *mut c_void, action: u32, frame: u64) -> i32;
-    fn em_export(core: *mut c_void, path: *const c_char) -> i32;
     fn em_http(core: *mut c_void, port: u32) -> i32;
-    fn em_waveform(
+    fn em_render_segment(
         core: *mut c_void,
-        take: u64,
-        stride: u64,
-        offset: u64,
-        capacity: u32,
-        peaks: *mut i16,
+        source: *const c_char,
+        speed: f64,
+        path: *const c_char,
     ) -> i32;
+    fn em_segment_spans(source: *const c_char, capacity: u64, pairs: *mut u64) -> i32;
+    fn em_segment_silence_ms() -> u32;
 }
 
 struct Core(NonNull<c_void>);
 
-// The C ABI serializes calls. Tauri's managed state owns the handle until its commands end.
+// Tauri commands and the generation worker share the serialized C ABI handle.
 unsafe impl Send for Core {}
 unsafe impl Sync for Core {}
 
@@ -71,12 +68,24 @@ impl Drop for Core {
     }
 }
 
+impl Core {
+    fn snapshot(&self) -> Result<RawState, String> {
+        let mut raw = std::mem::MaybeUninit::<RawState>::uninit();
+        accepted(unsafe { em_snapshot(self.0.as_ptr(), raw.as_mut_ptr()) })?;
+        Ok(unsafe { raw.assume_init() })
+    }
+
+    fn cancel(&self) {
+        unsafe { em_cancel(self.0.as_ptr()) };
+    }
+}
+
 fn path_arg(path: &Path) -> Result<CString, String> {
     let text = path.to_str().ok_or("文件路径含有不可转换的字符。")?;
     CString::new(text).map_err(|_| "文件路径无效。".into())
 }
 
-fn result(code: i32) -> Result<(), String> {
+fn accepted(code: i32) -> Result<(), String> {
     match code {
         1 => Ok(()),
         0 => Err("当前无法执行该操作。".into()),
@@ -85,7 +94,7 @@ fn result(code: i32) -> Result<(), String> {
 }
 
 fn text(buffer: &[c_char]) -> String {
-    // The native snapshot always NUL terminates every fixed-size string.
+    // The native snapshot always NUL terminates fixed-size strings.
     unsafe { CStr::from_ptr(buffer.as_ptr()) }
         .to_string_lossy()
         .into_owned()
@@ -93,15 +102,7 @@ fn text(buffer: &[c_char]) -> String {
 
 #[derive(Serialize)]
 struct Snapshot {
-    take: u64,
-    segments: u64,
-    available: u64,
-    position: u64,
-    stride: u64,
-    offset: u64,
-    peaks: Vec<i16>,
     flags: u32,
-    transport: u32,
     port: u32,
     voice: String,
     devices: String,
@@ -109,53 +110,16 @@ struct Snapshot {
     message: String,
     npu_runs: u32,
     gpu_runs: u32,
-    first_pcm_us: u64,
-    first_device_us: u64,
-    synthesis_us: u64,
-    underruns: u64,
+    cpu_requests: u32,
+    profile: Profile,
 }
 
 #[tauri::command]
-fn snapshot(
-    core: State<'_, Core>,
-    take: u64,
-    stride: u64,
-    offset: u64,
-) -> Result<Snapshot, String> {
-    let mut raw = std::mem::MaybeUninit::<RawState>::uninit();
-    let handle = core.0.as_ptr();
-    result(unsafe { em_snapshot(handle, raw.as_mut_ptr()) })?;
-    let raw = unsafe { raw.assume_init() };
-    let offset = if take == raw.take && stride == raw.stride {
-        offset.min(raw.bins)
-    } else {
-        0
-    };
-    let count = (raw.bins - offset).min(2048) as u32;
-    let mut peaks = vec![0; 2 * count as usize];
-    if count != 0 {
-        let read = unsafe {
-            em_waveform(
-                handle,
-                raw.take,
-                raw.stride,
-                offset,
-                count,
-                peaks.as_mut_ptr(),
-            )
-        };
-        peaks.truncate(2 * read.max(0) as usize);
-    }
+fn snapshot(core: State<'_, Arc<Core>>, studio: State<'_, Studio>) -> Result<Snapshot, String> {
+    let profile = studio.profile.lock().unwrap().clone();
+    let raw = core.snapshot()?;
     Ok(Snapshot {
-        take: raw.take,
-        segments: raw.segments,
-        available: raw.available,
-        position: raw.position,
-        stride: raw.stride,
-        offset,
-        peaks,
         flags: raw.flags,
-        transport: raw.transport,
         port: raw.port,
         voice: text(&raw.voice),
         devices: text(&raw.devices),
@@ -163,51 +127,32 @@ fn snapshot(
         message: text(&raw.message),
         npu_runs: raw.npu_runs,
         gpu_runs: raw.gpu_runs,
-        first_pcm_us: raw.first_pcm_us,
-        first_device_us: raw.first_device_us,
-        synthesis_us: raw.synthesis_us,
-        underruns: raw.underruns,
+        cpu_requests: raw.cpu_requests,
+        profile,
     })
 }
 
 #[tauri::command]
-fn load(core: State<'_, Core>, path: PathBuf, intel: bool) -> Result<(), String> {
-    result(unsafe { em_load(core.0.as_ptr(), path_arg(&path)?.as_ptr(), intel.into()) })
-}
-
-#[tauri::command]
-fn generate(
-    core: State<'_, Core>,
-    source: String,
-    file: bool,
-    speed: f64,
-    autoplay: bool,
+fn load(
+    core: State<'_, Arc<Core>>,
+    studio: State<'_, Studio>,
+    path: PathBuf,
+    intel: bool,
 ) -> Result<(), String> {
-    let input = CString::new(source).map_err(|_| "文稿含有空字符。")?;
-    result(unsafe {
-        em_generate(
-            core.0.as_ptr(),
-            input.as_ptr(),
-            file.into(),
-            speed,
-            autoplay.into(),
-        )
-    })
+    let job = studio.job.lock().unwrap();
+    if job.running() {
+        return Err("请先完成或取消当前生成。".into());
+    }
+    let mut profile = studio.profile.lock().unwrap();
+    let selected = Profile::read(&path)?;
+    accepted(unsafe { em_load(core.0.as_ptr(), path_arg(&path)?.as_ptr(), intel.into()) })?;
+    *profile = selected;
+    Ok(())
 }
 
 #[tauri::command]
-fn cancel(core: State<'_, Core>) -> Result<(), String> {
-    result(unsafe { em_cancel(core.0.as_ptr()) })
-}
-
-#[tauri::command]
-fn transport(core: State<'_, Core>, action: u32, frame: u64) -> Result<(), String> {
-    result(unsafe { em_control(core.0.as_ptr(), action, frame) })
-}
-
-#[tauri::command]
-fn http(core: State<'_, Core>, port: u32) -> Result<(), String> {
-    result(unsafe { em_http(core.0.as_ptr(), port) })
+fn http(core: State<'_, Arc<Core>>, port: u32) -> Result<(), String> {
+    accepted(unsafe { em_http(core.0.as_ptr(), port) })
 }
 
 #[tauri::command]
@@ -232,8 +177,19 @@ async fn pick(window: WebviewWindow, kind: String) -> Result<Option<PathBuf>, St
 }
 
 #[tauri::command]
-fn export(core: State<'_, Core>, path: PathBuf) -> Result<(), String> {
-    result(unsafe { em_export(core.0.as_ptr(), path_arg(&path)?.as_ptr()) })
+async fn read_script(path: PathBuf) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::read_to_string(path)
+            .map(|script| {
+                script
+                    .trim_start_matches('\u{feff}')
+                    .replace("\r\n", "\n")
+                    .replace('\r', "\n")
+            })
+            .map_err(|e| format!("无法读取 UTF-8 文稿。{e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -245,6 +201,23 @@ fn bundled_profile() -> Result<PathBuf, String> {
 #[tauri::command]
 fn build_version() -> &'static str {
     option_env!("MANBOLIZE_VERSION").unwrap_or("dev")
+}
+
+#[tauri::command]
+fn close_ready(studio: State<'_, Studio>) {
+    studio
+        .listening
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+#[tauri::command]
+fn finish_close(
+    window: WebviewWindow,
+    core: State<'_, Arc<Core>>,
+    studio: State<'_, Studio>,
+) -> Result<(), String> {
+    studio.stop(&core);
+    window.destroy().map_err(|e| e.to_string())
 }
 
 fn main() {
@@ -271,24 +244,56 @@ fn run() -> Result<(), String> {
     })?;
     let core = Core(NonNull::new(unsafe { em_create() }).ok_or("无法启动曼波话本地引擎。")?);
     tauri::Builder::default()
-        .manage(core)
+        .manage(Arc::new(core))
+        .setup(|app| {
+            let mut root = app.path().app_local_data_dir()?.join("workspaces");
+            if build_version() == "dev" {
+                if let Some(path) = std::env::var_os("MANBOLIZE_WORKSPACES_DIR").map(PathBuf::from)
+                {
+                    if path.is_absolute() {
+                        root = path;
+                    }
+                }
+            }
+            app.manage(Studio::open(root)?);
+            Ok(())
+        })
         .on_window_event(|window, event| {
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                let core = window.state::<Core>();
-                unsafe { em_cancel(core.0.as_ptr()) };
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let studio = window.state::<Studio>();
+                if studio.listening.load(std::sync::atomic::Ordering::Relaxed)
+                    && window.emit("studio-close", ()).is_ok()
+                {
+                    api.prevent_close();
+                } else {
+                    studio.stop(&window.state::<Arc<Core>>());
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
             snapshot,
             load,
-            generate,
-            cancel,
-            transport,
             http,
             pick,
-            export,
+            read_script,
             bundled_profile,
-            build_version
+            build_version,
+            close_ready,
+            finish_close,
+            commands::catalog,
+            commands::create_workspace,
+            commands::activate_workspace,
+            commands::workspace_view,
+            commands::save_workspace,
+            commands::rename_workspace,
+            commands::delete_workspace,
+            commands::job_status,
+            commands::start_job,
+            commands::cancel_job,
+            commands::take_action,
+            commands::take_audio,
+            commands::take_peaks,
+            commands::export_workspace
         ])
         .run(tauri::generate_context!())
         .map_err(|e| e.to_string())

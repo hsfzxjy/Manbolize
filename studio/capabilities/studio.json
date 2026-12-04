@@ -2,5 +2,5 @@
   "identifier": "studio",
   "description": "Local Manbolize Studio workspace",
   "windows": ["main"],
-  "permissions": []
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
 }

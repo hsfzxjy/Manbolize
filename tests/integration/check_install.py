@@ -106,7 +106,7 @@ def check(setup, archive):
         port = probe.getsockname()[1]
     check_gui(target / "Manbolize.exe", user_file, port, True)
     if (target / "ManbolizeStudio.exe").is_file():
-        from tests.integration.check_studio import check as check_studio
+        from tests.integration.check_workspaces import check as check_studio
 
         check_studio(target / "ManbolizeStudio.exe", trial / "studio")
         report["studio"] = "PASS"

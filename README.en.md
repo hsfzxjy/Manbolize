@@ -8,7 +8,7 @@
 
 Manbolize ships with two desktop interfaces and a built-in local HTTP API:
 
-- **Manbolize Studio** (`ManbolizeStudio.exe`): A modern UI featuring an interactive waveform to scrub through generated audio.
+- **Manbolize Studio** (`ManbolizeStudio.exe`): Autosaved dubbing workspaces with segment coloring, incremental generation, waveform navigation and alternative takes.
 - **Classic Window** (`Manbolize.exe`): A lightweight traditional interface that runs without WebView2.
 
 ![Manbolize Studio playing speech while it generates the next segment](docs/studio.png)
@@ -54,17 +54,17 @@ Choose a complete package from [GitHub Releases](https://github.com/hsfzxjy/Manb
 2. Paste the following sample sentence into the text editor:
    > 清晨，我推开窗，河边的雾已经散了。
    > _(“I opened the window early in the morning. The mist by the river had cleared.”)_
-3. Keep the speed at **1.00 ×** (or choose **0.90 ×** for a slower, more relaxed pace) and click **生成语音** (_Generate_).
-4. Playback starts as soon as the first segment finishes generating. Use **暂停** (_Pause_), **继续** (_Resume_), and **停止** (_Stop_) to control playback, or click anywhere along the generated waveform in Studio to seek.
-5. Once generation completes, click **导出 WAV** (_Export WAV_) in Studio or **保存 WAV** (_Save WAV_) in the Classic Window. Be sure to save any take you want to keep before generating a new one or closing the app.
+3. Keep the speed at **1.00 ×** or choose **0.90 ×** for a slower read. In Studio, click **生成缺失文段** (_Generate missing segments_). In Classic, click **生成语音** (_Generate_).
+4. With autoplay enabled, playback starts when the first segment is available. In Studio, click the waveform to find or seek within a segment, and use **样本** (_Takes_) to audition and select alternatives.
+5. When the script has complete audio, click **导出 WAV** (_Export WAV_) in Studio or **保存 WAV** (_Save WAV_) in Classic. Studio saves its workspace and completed takes automatically.
 
 ---
 
 ## Long-Form Reading
 
-- **Opening Text Files**: Paste text directly, or click **打开文稿…** (_Open manuscript_) to load a **UTF-8 `.txt` file** (in Windows Notepad, select UTF-8 under _Save as_). The editor displays the loaded file path; click **返回编辑** (_Back to editor_) anytime to return to your previous typed draft.
-- **Segmentation & Cancellation**: Longer pieces may take several minutes or more, with the status showing completed segments. Click **取消** (_Cancel_) if you want to revise the text—your previously completed take remains available for playback and saving.
-- **Temporary Storage & RF64**: For book-length manuscripts, open the `.txt` file directly. Manbolize buffers generated audio to temporary disk storage as it runs—about **230 MB per hour of audio**. If you export to the same drive, ensure enough free space for both the temporary cache and the final file. Recordings exceeding standard WAV size limits are saved automatically as **RF64**, which requires an RF64-compatible player or audio editor.
+- **Opening text files**. Paste text or click **打开文稿…** (_Open manuscript_) to import a UTF-8 `.txt` file. Studio imports into the current editable workspace. In Classic, the file is read directly, and **返回编辑** (_Back to editor_) restores the typed draft.
+- **Editing and cancellation**. Studio reuses audio for unaffected segments after you edit, and **取消生成** (_Cancel generation_) preserves completed takes. Use the menu beside generation to make a new take for a selection or regenerate the whole script. Classic cancellation restores its preceding completed recording.
+- **Storage and RF64**. Mono audio uses about **230 MB per hour**. Allow space for the takes and the export; long recordings exceeding the WAV size limit use **RF64**. Studio stores workspaces in `%LOCALAPPDATA%\local.easymanbo.studio\workspaces`, including when launched from a portable package.
 
 ---
 

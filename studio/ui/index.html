@@ -1,83 +1,122 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>曼波话 Studio</title>
-  <link rel="stylesheet" href="studio.css">
-  <script defer src="studio.js"></script>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>曼波话 Studio</title>
+    <link rel="stylesheet" href="studio.css">
+    <script defer src="playback.js"></script>
+    <script defer src="studio.js"></script>
 </head>
 <body>
-  <header class="toolbar">
-    <button class="identity" id="identity" title="关于曼波话 Studio" aria-haspopup="dialog">
-      <img src="manbolize.svg" alt="" width="23" height="23">
-      <span>曼波话 <strong>Studio</strong></span>
-    </button>
-    <div class="commands">
-      <button id="open" title="打开 UTF-8 文稿（Ctrl+O）">打开文稿…</button>
-      <button id="export" title="保存 WAV（Ctrl+S）" disabled>导出 WAV…</button>
-    </div>
-  </header>
-  <main>
-    <section class="editor" aria-labelledby="editor-title">
-      <div class="panel-bar">
-        <h1 id="editor-title">朗读文稿</h1>
-        <span id="count" class="readout">0 字符</span>
-      </div>
-      <textarea id="text" aria-labelledby="editor-title" placeholder="输入或粘贴要朗读的中文文稿…" spellcheck="false"></textarea>
-      <div id="file" class="file-mode" hidden><span id="filename"></span><button id="close-file">返回编辑</button></div>
-      <div class="generation">
-        <label class="check"><input id="auto" type="checkbox" checked> 生成时自动播放</label>
+    <header class="toolbar">
+        <button class="identity" id="identity" title="关于曼波话 Studio" aria-haspopup="dialog">
+            <img src="manbolize.svg" alt="" width="23" height="23">
+            <span>曼波话 <strong>Studio</strong></span>
+        </button>
         <div class="commands">
-          <button id="cancel" disabled>取消</button>
-          <button class="primary" id="generate" title="生成语音（Ctrl+Enter）" disabled>生成语音</button>
+            <button id="sidebar-toggle" aria-controls="workspaces" aria-expanded="true">工作区</button>
+            <button id="open" title="打开 UTF-8 文稿（Ctrl+O）">打开文稿…</button>
+            <button id="export" title="保存 WAV（Ctrl+S）" disabled>导出 WAV…</button>
         </div>
-      </div>
-    </section>
-    <aside class="settings" aria-label="合成设置">
-      <div class="panel-bar"><h2>合成设置</h2></div>
-      <div class="fields">
-        <label for="profile">音色</label>
-        <button id="profile" title="选择已准备的本地音色清单">载入中…</button>
-        <label for="device">推理设备</label>
-        <select id="device" title="Intel 加速使用 Arc GPU 和 AI Boost NPU" disabled><option value="intel">Intel 加速</option><option value="cpu">仅 CPU</option></select>
-        <label for="speed">语速</label>
-        <select id="speed"><option value="0.75">0.75 ×</option><option value="0.90">0.90 ×</option><option value="1.00" selected>1.00 ×</option><option value="1.10">1.10 ×</option><option value="1.25">1.25 ×</option><option value="1.50">1.50 ×</option></select>
-      </div>
-      <div class="panel-bar api-title"><h2>本地 HTTP</h2><span id="api-status">关闭</span></div>
-      <div class="api-controls">
-        <label for="port">端口</label>
-        <input id="port" type="number" value="9880" min="1" max="65535" required>
-        <button id="http" disabled>启动</button>
-      </div>
-      <output id="api-address" class="readout" aria-live="polite"></output>
-    </aside>
-    <section class="timeline" aria-labelledby="timeline-title">
-      <div class="panel-bar">
-        <h2 id="timeline-title">录音</h2>
-        <span id="transport-state">无音频</span>
-      </div>
-      <div class="track">
-        <canvas id="wave" aria-hidden="true"></canvas>
-        <input id="seek" type="range" min="0" max="0" value="0" step="1" aria-label="播放位置" disabled>
-        <span id="empty" aria-hidden="true">生成后显示波形</span>
-      </div>
-      <div class="transport">
-        <div class="commands">
-          <button id="play" title="播放或暂停（空格）" disabled>播放</button>
-          <button id="stop" disabled>停止</button>
-        </div>
-        <div class="timing" aria-label="播放时间 / 可用音频"><strong id="position">00:00.0</strong><span>/</span><span id="available">00:00.0</span></div>
-        <span id="segments" class="readout">0 段</span>
-      </div>
-    </section>
-  </main>
-  <footer><span id="status" role="status">正在载入音色…</span><span id="backend" title="物理设备执行计数">离线 · 32 kHz 单声道</span></footer>
-  <dialog id="about" aria-labelledby="about-title">
-    <img src="manbolize.svg" alt="" width="48" height="48">
-    <h2 id="about-title">Manbolize（曼波话） Studio</h2>
-    <p>本地普通话语音合成 <span id="version"></span></p>
-    <form method="dialog"><button autofocus>关闭</button></form>
-  </dialog>
+    </header>
+    <main>
+        <aside id="workspaces" aria-labelledby="workspace-title">
+            <div class="panel-bar"><h2 id="workspace-title">工作区</h2><button id="new-workspace" title="新建工作区" aria-label="新建工作区">＋</button></div>
+            <nav id="workspace-list" aria-label="工作区列表"></nav>
+            <div class="workspace-actions">
+                <button id="rename-workspace">重命名</button>
+                <button id="delete-workspace">删除</button>
+            </div>
+        </aside>
+        <section class="editor" aria-labelledby="editor-title">
+            <div class="panel-bar">
+                <h1 id="editor-title">朗读文稿</h1>
+                <span id="count" class="readout">0 字符</span>
+            </div>
+            <div class="script">
+                <div id="decorations" aria-hidden="true"></div>
+                <textarea id="text" aria-labelledby="editor-title" placeholder="输入或粘贴要朗读的中文文稿…" spellcheck="false" disabled></textarea>
+            </div>
+            <div class="generation">
+                <div class="commands">
+                    <button class="primary" id="generate" title="生成缺失或变更的文段（Ctrl+Enter）" disabled>生成缺失文段</button>
+                    <button id="cancel" disabled>取消生成</button>
+                    <details id="generation-menu" class="popup">
+                        <summary aria-label="更多生成方式" title="更多生成方式">⋯</summary>
+                        <div class="popup-body">
+                            <button id="regenerate-selected" disabled>重生成所选文段</button>
+                            <button id="regenerate-all" disabled>重生成全文</button>
+                        </div>
+                    </details>
+                </div>
+            </div>
+        </section>
+        <aside class="settings" aria-label="合成设置">
+            <div class="panel-bar"><h2>合成设置</h2></div>
+            <div class="fields">
+                <label for="profile">音色</label>
+                <button id="profile" title="选择已准备的本地音色清单">载入中…</button>
+                <label for="device">推理设备</label>
+                <select id="device" title="Intel 加速使用 Arc GPU 和 AI Boost NPU" disabled><option value="intel">Intel 加速</option><option value="cpu">仅 CPU</option></select>
+                <label for="speed">语速</label>
+                <select id="speed"><option value="0.75">0.75 ×</option><option value="0.90">0.90 ×</option><option value="1.00" selected>1.00 ×</option><option value="1.10">1.10 ×</option><option value="1.25">1.25 ×</option><option value="1.50">1.50 ×</option></select>
+                <button id="use-voice" hidden>将当前音色用于文稿</button>
+                <label class="check"><input id="auto" type="checkbox" checked> 生成时自动播放</label>
+            </div>
+            <div class="panel-bar api-title"><h2>本地 HTTP</h2><span id="api-status">关闭</span></div>
+            <div class="api-controls">
+                <label for="port">端口</label>
+                <input id="port" type="number" value="9880" min="1" max="65535" required>
+                <button id="http" disabled>启动</button>
+            </div>
+            <output id="api-address" class="readout" aria-live="polite"></output>
+        </aside>
+        <section class="timeline" aria-labelledby="timeline-title">
+            <div class="panel-bar">
+                <h2 id="timeline-title">录音</h2>
+                <div class="commands">
+                    <button id="audition" disabled>试听文段</button>
+                    <details id="takes" class="popup">
+                        <summary>样本</summary>
+                        <div id="take-list" class="popup-body"></div>
+                    </details>
+                </div>
+            </div>
+            <div class="track">
+                <div id="track-scroll" tabindex="0" aria-label="文段波形，方向键选择文段">
+                    <div id="track-width"><canvas id="wave" aria-hidden="true"></canvas></div>
+                </div>
+                <span id="empty" aria-hidden="true">分段后显示录音位置</span>
+            </div>
+            <div class="transport">
+                <div class="commands">
+                    <button id="play" title="播放或暂停（空格）" disabled>播放全文</button>
+                    <button id="stop" disabled>停止播放</button>
+                </div>
+                <div class="timing" aria-label="播放时间 / 可用音频"><strong id="position">00:00.0</strong><span>/</span><span id="available">00:00.0</span></div>
+                <span id="transport-state" aria-live="polite">无音频</span>
+                <span id="segments" class="readout" title="已生成文段 / 总文段">0 / 0 段</span>
+            </div>
+        </section>
+    </main>
+    <footer><span id="status" role="status">正在载入音色…</span><span id="backend" title="物理设备执行计数">离线 · 32 kHz 单声道</span></footer>
+    <dialog id="about" aria-labelledby="about-title">
+        <img src="manbolize.svg" alt="" width="48" height="48">
+        <h2 id="about-title">Manbolize（曼波话） Studio</h2>
+        <p>本地普通话语音合成 <span id="version"></span></p>
+        <form method="dialog"><button autofocus>关闭</button></form>
+    </dialog>
+    <dialog id="workspace-dialog" aria-labelledby="workspace-dialog-title">
+        <form id="workspace-form" method="dialog">
+            <h2 id="workspace-dialog-title"></h2>
+            <input id="workspace-name" aria-label="工作区名称" maxlength="96">
+            <p id="workspace-delete-note" hidden>此操作会删除文稿和工作区内所有音频样本。</p>
+            <div class="commands">
+                <button type="submit" value="cancel">取消</button>
+                <button type="submit" value="confirm" id="workspace-confirm">确定</button>
+            </div>
+        </form>
+    </dialog>
 </body>
 </html>

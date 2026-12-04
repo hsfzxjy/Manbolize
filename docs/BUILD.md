@@ -76,7 +76,7 @@ Package integration checks launch the actual executables with an available voice
 & $py -m tests.integration.run_candidate $package artifacts/api-intel --mode intel
 & $py -m tests.integration.check_gui "$package/Manbolize.exe" --intel --out artifacts/native-retest.wav
 & $py -m tests.integration.check_stream $package artifacts/stream-retest
-& $py -m tests.integration.check_studio "$package/ManbolizeStudio.exe" artifacts/studio-retest --screenshots
+& $py -m tests.integration.check_workspaces "$package/ManbolizeStudio.exe" scratch/studio-retest --screenshots
 & $py -m tests.integration.check_install "$candidate/Manbolize-Mambo-Setup.exe" "$candidate/Manbolize-Mambo.zip"
 ```
 
@@ -85,12 +85,21 @@ Package integration checks launch the actual executables with an available voice
 | `tests.integration.check_http` | API contract against an already running loopback listener. `run_candidate` starts its own clean-PATH listener. |
 | `tests.integration.check_profile` | Actual Win32 picker, draft and tempo preservation, and PowerShell synthesis on a prepared pack. Arguments are executable and pack `files.json`. |
 | `tests.integration.check_long` | Package and output directory. Uses a 605-character manuscript, validates upload boundaries and requires actual GPU and NPU counters. Use `--disconnect-only` for the model-backed CPU spool and cancellation check. |
-| `tests.integration.check_gui`, `tests.integration.check_studio` | Optional `--manuscript FILE` for native file-picker testing, `--paste FILE` for native editor input, and `--long` for the Studio file picker. |
+| `tests.integration.check_gui` | Optional `--manuscript FILE` for native file-picker testing and `--paste FILE` for native editor input. |
+| `tests.integration.check_workspaces` | Studio workspace, engine, WebView2 playback, IME event, restart and export checks against a development package. Creates isolated workspaces and accepts `--screenshots`. |
+| `tests.integration.check_studio` | Legacy Studio integration and performance comparison for packages before workspace support. |
 | `tests.integration.check_tempo` | Synthesis-independent pitch and tempo analysis using the `TempoProbe` target. Run with `--help` for input WAV and transcript arguments. |
 | `tests.hardware.check_loopback` | Real Windows render endpoint timing. Requires `PyAudioWPatch==0.2.12.9`, SciPy, a package and output directory. |
 | `StageGate`, `tests.hardware.check_semantic_boundary` | Physical device and model conversion gates. See [model preparation](MAMBO.md). |
 
 For independent installation acceptance, transfer the installer to a fresh Windows 11 x64 standard-user host. Disconnect networking, install into an empty path with spaces and Chinese characters, then generate and export using both interfaces. Record device counters before and after synthesis, test CPU without accelerators, and verify an exported WAV survives uninstall. Record driver versions, cache growth and peak memory. Development-host round trips do not establish clean-host acceptance.
+
+Run the Studio storage and reconciliation unit checks with the staged program directory on `PATH` so the test executable can load the shared core.
+
+```powershell
+$env:PATH = "$(Resolve-Path $package);$env:PATH"
+cargo test --manifest-path studio/Cargo.toml --release --locked
+```
 
 ## File lifecycle
 
