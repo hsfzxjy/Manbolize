@@ -34,14 +34,14 @@
 
 ### 安装方式
 
-提供 **安装版** 与 **便携版** 两种方式，位于 `dist` 目录中：
+正式版本以 `vYYYY-MM-DD-NN` 编号。发布后，可在 [GitHub Releases](https://github.com/hsfzxjy/Manbolize/releases) 下载安装版或便携版。
 
-- **安装版（推荐）**：双击运行 `Manbolize-Mambo-Setup.exe`，选择一个空文件夹作为安装路径（默认路径为 `%LOCALAPPDATA%\Manbolize\Mambo`）。安装完成后，可在开始菜单的 Manbolize 文件夹中启动 Studio 或经典窗口。
-- **便携版（免安装）**：将 `Manbolize-Mambo.zip` 完整解压至任意目录，保留目录内所有文件，直接运行其中的 `ManbolizeStudio.exe` 或 `Manbolize.exe` 即可。
+- **安装版**。运行以 `-setup.exe` 结尾的安装包。首次安装请选择空文件夹，默认路径为 `%LOCALAPPDATA%\Manbolize\Mambo`。安装后可从开始菜单启动。
+- **便携版**。完整解压以 `-portable.zip` 结尾的压缩包，运行其中的 `ManbolizeStudio.exe` 或 `Manbolize.exe`。
 
 ### 更新与卸载
 
-- **更新**：将新版本安装或解压到另一个空文件夹。Studio 会继续使用原有的 WebView2 配置目录，旧安装及录音文件会保留。如需继续使用已有的兼容音色包，可在界面的音色选择器中打开其 `files.json`。
+- **更新**。关闭两个界面后，运行以 `-update.exe` 结尾的程序，选择现有的版本化安装目录。更新会保留音色数据和用户文件。若提示音色不兼容，请使用完整安装包。首次从旧版升级到正式版本时，请选择新目录。
 - **卸载**：在 Windows「已安装的应用」中选择 Manbolize（曼波话），或运行安装目录下的 `Uninstall.exe`。便携版可直接删除文件夹，删除前请移出需要保留的录音。
 
 ---

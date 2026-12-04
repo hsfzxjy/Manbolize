@@ -45,7 +45,7 @@ def retrieve(url, path, sha):
         part.replace(path)
 
 
-def bootstrap(installer):
+def bootstrap(installer, *, voice=True):
     sonic = "https://raw.githubusercontent.com/waywardgeek/sonic/b93885dcb70aae50c6f76b0fe4e0868f029a077e/"
     for filename, sha in {
         "sonic.c": "4a21d8086f844e3e68cb4f85961623a69d35da8ca93cf6ea704ccd125e64eaf5",
@@ -54,6 +54,8 @@ def bootstrap(installer):
     }.items():
         retrieve(sonic + filename, CACHE / "sonic" / filename, sha)
     for name, repo, pin in REPOS:
+        if name == "reference-v2" and not voice:
+            continue
         p = CACHE / name
         if not p.exists():
             subprocess.run(["git", "init", "-q", p], check=True)

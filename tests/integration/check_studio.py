@@ -153,12 +153,19 @@ def check(exe, out, shots=False, long=False):
             )
             click("identity")
             assert js("ui.about.open && ui.about.querySelector('img').naturalWidth > 0")
+            metadata = exe.with_name("application.json")
+            version = json.loads(metadata.read_bytes())["version"] if metadata.is_file() else None
+            if version:
+                js_wait(f"ui.version.textContent === {json.dumps(version)}")
             js("ui.about.close()")
             shot("01-idle")
             js(f"ui.port.value={api}")
             click("http")
             js_wait(f"state.port === {api}")
-            assert request(api, "GET", "/health")[0] == 200
+            status, _, response = request(api, "GET", "/health")
+            assert status == 200
+            if version:
+                assert json.loads(response)["version"] == version
             if shots:
                 # The separate native process must report a port conflict while Studio owns it.
                 other = subprocess.run(

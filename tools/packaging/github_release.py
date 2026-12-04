@@ -1,5 +1,6 @@
 """GitHub-specific release discovery and draft publication."""
 
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -18,6 +19,7 @@ from tools.packaging.release_package import (
     matches,
     read_json,
 )
+from tools.packaging.stage import digest
 
 MARKER = "<!-- manbolize-official-release:v1 -->"
 
@@ -124,7 +126,10 @@ def load_metadata(client, release, cwd=None):
     with tempfile.TemporaryDirectory() as tmp:
         client.download(version, name, tmp)
         path = Path(tmp) / name
-        if path.stat().st_size != expected["size"]:
+        if path.stat().st_size != expected["size"] or expected.get("digest") not in (
+            None,
+            "sha256:" + digest(path),
+        ):
             raise ValueError(f"Incomplete release JSON for {version}")
         data = read_json(path)
     check_metadata(client.repo, data, version, sha)
@@ -134,6 +139,7 @@ def load_metadata(client, release, cwd=None):
 
 
 def plan_release(client, candidate, *, cwd=None, now=None):
+    now = now or datetime.now(timezone.utc)
     all_releases = client.releases()
     published = {r["tag_name"]: r for r in all_releases if official(r)}
     previous = load_metadata(client, published[max(published)], cwd) if published else None
@@ -194,7 +200,11 @@ def notes(plan, release):
                 *[
                     f"- {entry}"
                     for entry in git(
-                        "log", "--format=%h %s", f"{previous['commit']}..{commit}"
+                        "log",
+                        "--topo-order",
+                        "--abbrev=12",
+                        "--format=%h %s",
+                        f"{previous['commit']}..{commit}",
                     ).splitlines()
                 ],
                 "",
@@ -229,6 +239,8 @@ def notes(plan, release):
 
 
 def publish(client, assets, notes_path, version, commit):
+    if git("rev-parse", "HEAD") != commit:
+        raise ValueError("Publication checkout does not match the frozen commit")
     data = read_json(assets / asset_name(version, "release.json"))
     check_metadata(client.repo, data, version, commit)
     metadata = assets / asset_name(version, "release.json")
@@ -265,7 +277,11 @@ def publish(client, assets, notes_path, version, commit):
     for asset in data["assets"].values():
         remote_asset(draft, asset["name"], asset)
     uploaded = remote_asset(draft, metadata.name)
-    if uploaded["size"] != metadata.stat().st_size or len(draft["assets"]) != len(paths) + 1:
+    if (
+        uploaded["size"] != metadata.stat().st_size
+        or uploaded.get("digest") not in (None, "sha256:" + digest(metadata))
+        or len(draft["assets"]) != len(paths) + 1
+    ):
         raise ValueError("Draft inventory is incomplete")
     subprocess.run(
         ["gh", "release", "edit", version, "--draft=false", "--repo", client.repo], check=True

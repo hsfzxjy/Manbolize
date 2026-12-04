@@ -25,7 +25,7 @@ def compile_app(directory, version, new_voice):
 
     from tools.build.bootstrap import bootstrap
 
-    bootstrap(installer=True)
+    bootstrap(installer=True, voice=new_voice)
     openvino_root = Path(openvino.__file__).parent
     native = directory / "native"
     subprocess.run(

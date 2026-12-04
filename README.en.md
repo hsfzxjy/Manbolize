@@ -34,14 +34,14 @@ Manbolize ships with two desktop interfaces and a built-in local HTTP API:
 
 ### Setup Options
 
-Choose either the installer or the portable archive from the `dist` folder:
+Choose a complete package from [GitHub Releases](https://github.com/hsfzxjy/Manbolize/releases) when available. Releases use the format `vYYYY-MM-DD-NN`.
 
-- **Installer (Recommended)**: Run `Manbolize-Mambo-Setup.exe` and pick an empty destination folder (default `%LOCALAPPDATA%\Manbolize\Mambo`). After setup, open Studio or the Classic Window from the Manbolize folder in Start.
-- **Portable Edition**: Fully extract `Manbolize-Mambo.zip` to a folder while keeping all extracted files together, then run either `ManbolizeStudio.exe` or `Manbolize.exe`.
+- **Installer**. Run the `-setup.exe` asset and pick an empty destination for a fresh install. The default path is `%LOCALAPPDATA%\Manbolize\Mambo`. Open either interface from the Manbolize group in Start.
+- **Portable edition**. Extract the entire `-portable.zip` asset and run `ManbolizeStudio.exe` or `Manbolize.exe` in the extracted folder.
 
 ### Updating & Uninstalling
 
-- **Update**: Install or extract the new version into a separate empty folder. Studio reuses its existing WebView2 profile. Previous installations and recordings stay where they are. Open the `files.json` of an existing compatible voice pack in the voice picker to reuse it.
+- **Update**. Close both interfaces and run `-update.exe` against your existing CalVer installation. The update preserves the voice and user files. If the update reports an incompatible voice, run the complete Setup instead. For a legacy installation, use a fresh folder for the first CalVer release.
 - **Uninstall**: Choose Manbolize（曼波话） in Windows Installed Apps or run `Uninstall.exe` in the installation directory. For the portable edition, move any saved recordings out of the folder before deleting it.
 
 ---

@@ -168,7 +168,7 @@ class ReleaseTests(unittest.TestCase):
         two = breakpoint(append, "Second", "New encoding")
         both = self.commit("Second", {BREAKPOINTS: one + two})
         for text in ("", two + one, (one + two).replace("New weight", "Edited")):
-            self.git("checkout", "--detach", both)
+            self.git("-c", "advice.detachedHead=false", "checkout", "-q", "--detach", both)
             invalid = self.commit("Changed history", {BREAKPOINTS: text})
             self.commit("Restore final state", {BREAKPOINTS: one + two})
             with self.assertRaisesRegex(ValueError, "removed, changed or reordered"):
@@ -180,6 +180,15 @@ class ReleaseTests(unittest.TestCase):
         candidate = self.commit("Changed source", {SOURCE_LOCK: '{"weight": "other"}'})
         with self.assertRaisesRegex(ValueError, "sources changed without a breakpoint"):
             history(candidate, self.base, self.root)
+
+    def test_merge_cannot_discard_side_branch_breakpoint(self):
+        self.git("switch", "-qc", "voice")
+        change = breakpoint(self.base, "Voice change", "New features")
+        self.commit("Voice change", {BREAKPOINTS: change})
+        self.git("switch", "-qc", "release", self.base)
+        self.git("merge", "--no-ff", "-s", "ours", "-qm", "Merge without the declaration", "voice")
+        with self.assertRaisesRegex(ValueError, "removed, changed or reordered"):
+            history(self.git("rev-parse", "HEAD"), self.base, self.root)
 
     def test_same_day_collision_unchanged_and_retry(self):
         client = Releases()

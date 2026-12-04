@@ -96,6 +96,10 @@ function Recover-Install {
         throw "Installation transaction directory redirects to another location: $tx"
     }
     if (![IO.File]::Exists((Join-Path $tx 'owner'))) {
+        if (!@(Get-ChildItem -Force -LiteralPath $tx).Count) {
+            [IO.Directory]::Delete($tx)
+            return
+        }
         throw "Unexpected directory in installation: $tx"
     }
     if ([IO.File]::Exists($journal) -and ![IO.File]::Exists($committed)) {
@@ -195,8 +199,9 @@ function Install-Payload {
         }
     }
 
-    [IO.Directory]::CreateDirectory($new) | Out-Null
+    [IO.Directory]::CreateDirectory($tx) | Out-Null
     [IO.File]::WriteAllText((Join-Path $tx 'owner'), 'Manbolize')
+    [IO.Directory]::CreateDirectory($new) | Out-Null
     foreach ($name in $files.Keys) {
         $target = Safe-Path $new $name
         if ($name -eq 'files.json') {
