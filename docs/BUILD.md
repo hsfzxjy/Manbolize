@@ -56,7 +56,17 @@ node tools/build/brand_icons.cjs scratch/manbolize-brand-tools/node_modules/@res
 
 ## Test entry points
 
-Check Python with `ruff check tools tests benchmarks` and `ruff format --check tools tests benchmarks`. Check Studio with `cargo fmt --manifest-path studio/Cargo.toml --check` and `node --check studio/ui/studio.js`. Use the tracked C++ formatting rules in `.clang-format` for native source edits.
+Studio's pinned editor bundle and its notices are checked in with the application. Regenerating them after a dependency change uses Node and npm. Run these commands from the repository root.
+
+```powershell
+Push-Location studio/editor
+npm ci --no-audit --no-fund
+npm run build
+npm run check
+Pop-Location
+```
+
+Check Python with `ruff check tools tests benchmarks` and `ruff format --check tools tests benchmarks`. Check Studio with `cargo fmt --manifest-path studio/Cargo.toml --check`, `node --check studio/ui/editor.js` and `node --check studio/ui/studio.js`. Use the tracked C++ formatting rules in `.clang-format` for native source edits.
 
 Native regression checks require the build dependencies and no voice weights or accelerators.
 

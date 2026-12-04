@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>曼波话 Studio</title>
     <link rel="stylesheet" href="studio.css">
+    <style id="editor-style-nonce"></style>
+    <script defer src="codemirror.js"></script>
+    <script defer src="editor.js"></script>
     <script defer src="playback.js"></script>
     <script defer src="studio.js"></script>
 </head>
@@ -34,10 +37,7 @@
                 <h1 id="editor-title">朗读文稿</h1>
                 <span id="count" class="readout">0 字符</span>
             </div>
-            <div class="script">
-                <div id="decorations" aria-hidden="true"></div>
-                <textarea id="text" aria-labelledby="editor-title" placeholder="输入或粘贴要朗读的中文文稿…" spellcheck="false" disabled></textarea>
-            </div>
+            <div id="text" class="script"></div>
             <div class="generation">
                 <div class="commands">
                     <button class="primary" id="generate" title="生成缺失或变更的文段（Ctrl+Enter）" disabled>生成缺失文段</button>

@@ -56,4 +56,6 @@ def write_notice(destination):
     ]
     for content, labels in grouped.items():
         parts.extend(["", "=" * 70, ", ".join(dict.fromkeys(labels)), "", content])
+    editor = (STUDIO / "licenses/editor-notices.txt").read_text(encoding="utf-8").strip()
+    parts.extend(["", "=" * 70, editor])
     destination.write_text("\n".join(parts) + "\n", encoding="utf-8")

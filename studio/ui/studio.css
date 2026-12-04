@@ -61,21 +61,19 @@ main.sidebar-collapsed { grid-template-columns: 0 minmax(0, 1fr) 218px; }
 .panel-bar { min-height: 36px; padding: 0 15px; justify-content: space-between; border-bottom: 1px solid var(--line); background: var(--panel); }
 h1, h2 { font-size: 13px; font-weight: 650; margin: 0; }
 .readout, #api-status, #transport-state { color: var(--muted); font-size: 12px; }
-.script { flex: 1; min-height: 0; position: relative; background: var(--inset); }
-#text, #decorations {
-    position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 15px 17px;
-    border: 0; font: 16px/1.8 "Segoe UI", "Microsoft YaHei UI", sans-serif;
-    white-space: pre-wrap; overflow-wrap: break-word; tab-size: 8;
-}
-#text { resize: none; background: transparent; outline-offset: -2px; overflow: auto; }
-#decorations { overflow: hidden; color: transparent; pointer-events: none; user-select: none; }
-::highlight(segment-even) { background: #253037; }
-::highlight(segment-odd) { background: #303036; }
-::highlight(segment-stale) { text-decoration: underline #bd9e72 dotted; }
-::highlight(segment-generating) { background: #413e31; }
-::highlight(segment-selection) { background: #394955; }
-::highlight(segment-playing) { background: #354e47; }
-textarea::placeholder { color: #85919c; }
+.script { flex: 1; min-height: 0; background: var(--inset); }
+#text .cm-editor { height: 100%; font: 16px/1.8 "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+#text .cm-editor.cm-focused { outline: 2px solid var(--accent); outline-offset: -2px; }
+#text .cm-scroller { font: inherit; overflow: auto; }
+#text .cm-content { padding: 15px 0; caret-color: var(--ink); }
+#text .cm-line { padding: 0 17px; }
+#text .cm-placeholder { color: #85919c; }
+.segment-even { background: #253037; }
+.segment-odd { background: #303036; }
+.segment-stale { text-decoration: underline #bd9e72 dotted; }
+.segment-generating { background: #413e31; }
+.segment-selection { background: #394955; }
+.segment-playing { background: #354e47; }
 .generation, .transport { min-height: 47px; padding: 7px 15px; justify-content: space-between; gap: 10px; background: var(--panel); border-top: 1px solid var(--line); }
 .popup { position: relative; }
 .popup summary { cursor: pointer; list-style: none; padding: 4px 9px; border: 1px solid var(--line); border-radius: 4px; background: #292e35; min-height: 29px; white-space: nowrap; }
@@ -119,7 +117,8 @@ footer { padding: 0 15px; justify-content: space-between; gap: 15px; border-top:
     .panel-bar, .generation, .transport, .fields, .api-controls, #api-address { padding-inline: 10px; }
     .fields { gap: 8px 5px; }
     .api-controls { grid-template-columns: 1fr minmax(0, 65px) auto; }
-    #text, #decorations { padding: 11px; }
+    #text .cm-content { padding-block: 11px; }
+    #text .cm-line { padding-inline: 11px; }
     .generation { padding-inline: 6px; }
     .generation button, .generation summary { padding-inline: 5px; }
     #transport-state { display: none; }

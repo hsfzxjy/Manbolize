@@ -4,13 +4,12 @@ const { invoke } = window.__TAURI__.core;
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const flags = { loading: 1, ready: 2, httpBusy: 128, intel: 256 };
 const rate = 32000;
-const mirror = ui.decorations.appendChild(document.createTextNode(""));
 let state = { flags: flags.loading, profile: {} };
 let workspace, settings, profilePath, catalog;
 let job = {};
 let notice = "", error = "";
 let busy = false, changing = false, composing = false, closing = false;
-let draft = 0, saved = 0, submitted, anchor, before, saving;
+let draft = 0, saved = 0, submitted, anchor, saving;
 let debounce, deadline, catalogPending;
 let decorated = [], selected = [], clipById = new Map();
 let clips = [], clipWidth = 0, totalFrames = 0, validCount = 0;
@@ -45,13 +44,19 @@ const playback = new SegmentPlayback({
         const cursor = playback.cursor?.id;
         if (cursor !== renderedCursor) {
             renderedCursor = cursor;
-            updateHighlights();
+            requestDecorations();
             revealClip(cursor);
         }
         renderTransport();
         requestDraw();
     },
     error: report,
+});
+
+const editor = new ScriptEditor(ui.text, {
+    onChange: editScript,
+    onSelection: updateSelection,
+    onComposition: composeScript,
 });
 
 function report(message) {
@@ -139,58 +144,18 @@ function render() {
     if (ui.takes.open) renderTakes();
 }
 
-function syncMirror() {
-    ui.decorations.style.width = `${ui.text.clientWidth}px`;
-    ui.decorations.scrollTop = ui.text.scrollTop;
-    ui.decorations.scrollLeft = ui.text.scrollLeft;
-}
-
-function setHighlights(name, segments) {
-    const registry = CSS.highlights;
-    if (!registry) return;
-    const hilite = new Highlight();
-    for (const { start, end } of segments) {
-        if (start >= end || end > mirror.length) continue;
-        const range = new Range();
-        range.setStart(mirror, start);
-        range.setEnd(mirror, end);
-        hilite.add(range);
-    }
-    registry.set(`segment-${name}`, hilite);
-}
-
-function updateHighlights() {
-    const ids = new Set(selected);
-    setHighlights("generating", decorated.filter(segment => generatingHere() && segment.id === job.segment));
-    setHighlights("selection", decorated.filter(segment => ids.has(segment.id)));
-    setHighlights("playing", decorated.filter(segment => segment.id === playback.cursor?.id));
-}
-
 function requestDecorations() {
     if (decorationFrame || composing) return;
     decorationFrame = requestAnimationFrame(() => {
         decorationFrame = 0;
         if (composing) return;
-        const script = ui.text.value;
-        const content = script.endsWith("\n") ? script + "\n" : script;
-        if (mirror.data !== content) mirror.data = content;
-        setHighlights("even", decorated.filter(segment => !segment.odd));
-        setHighlights("odd", decorated.filter(segment => segment.odd));
-        setHighlights("stale", decorated.filter(segment => segment.stale));
-        syncMirror();
-        updateHighlights();
+        editor.decorate(decorated, new Set(selected), generatingHere() ? job.segment : null, playback.cursor?.id);
     });
 }
 
 // An edit can move soft breaks as far as the neighboring hard sentence boundaries.
 // Keep only ranges safely outside that interval until the native pass answers.
-function preserveDecorations(old, start, end) {
-    if (!old || !decorated.length) return [];
-    const text = ui.text.value;
-    const shift = text.length - old.length;
-    const insertedEnd = end + shift;
-    if (insertedEnd < start || old.slice(0, start) !== text.slice(0, start) ||
-            old.slice(end) !== text.slice(insertedEnd)) return [];
+function preserveDecorations(old, start, end, shift) {
     const stops = "。！？!?…\r\n";
     let left = start - 1;
     while (left >= 0 && !stops.includes(old[left])) left -= 1;
@@ -206,14 +171,14 @@ function preserveDecorations(old, start, end) {
 
 function updateSelection() {
     if (composing || !workspace) return;
-    const { selectionStart: start, selectionEnd: end } = ui.text;
+    const { from: start, to: end } = editor.selection;
     const ids = decorated.filter(segment => start === end ?
-        start >= segment.start && (start < segment.end || start === segment.end && end === ui.text.value.length) :
+        start >= segment.start && (start < segment.end || start === segment.end && end === editor.length) :
         start < segment.end && end > segment.start).map(segment => segment.id);
     if (ids.length === selected.length && ids.every((id, i) => id === selected[i])) return;
     selected = ids;
-    updateHighlights();
-    if (selected.length === 1 && document.activeElement === ui.text) revealClip(selected[0]);
+    requestDecorations();
+    if (selected.length === 1 && editor.focused) revealClip(selected[0]);
     requestDraw();
     render();
 }
@@ -222,23 +187,13 @@ function revealText(index) {
     const segment = clips[index]?.segment;
     const range = decorated.find(item => item.id === segment?.id);
     if (!range) return;
-    ui.text.setSelectionRange(range.start, range.end);
-    if (mirror.length >= range.end) {
-        const marker = new Range();
-        marker.setStart(mirror, range.start);
-        marker.setEnd(mirror, range.end);
-        const top = marker.getBoundingClientRect().top - ui.text.getBoundingClientRect().top;
-        if (top < 0 || top > ui.text.clientHeight - 32) ui.text.scrollTop += top - ui.text.clientHeight / 3;
-    }
-    updateSelection();
+    editor.select(range.start, range.end, true);
 }
 
 function applyView(view, replace = false) {
     workspace = view;
     if (replace) {
-        ui.text.value = view.script;
-        ui.text.scrollTop = 0;
-        ui.text.setSelectionRange(0, 0);
+        editor.reset(view.script);
         ui["track-scroll"].scrollLeft = 0;
         settings = { ...view.settings };
         ui.speed.querySelector("[data-old]")?.remove();
@@ -250,7 +205,7 @@ function applyView(view, replace = false) {
         }
         ui.speed.value = standard?.value ?? String(settings.speed);
         draft = saved = 0;
-        anchor = before = undefined;
+        anchor = undefined;
         selected = [];
         ui.takes.open = false;
         seek = null;
@@ -258,8 +213,7 @@ function applyView(view, replace = false) {
         hasText = /\S/.test(view.script);
     }
     decorated = view.segments.map((segment, index) => ({ ...segment, odd: index % 2 !== 0 }));
-    ui.text.disabled = false;
-    ui.count.textContent = `${ui.text.value.length} 字符`;
+    ui.count.textContent = `${editor.length} 字符`;
     requestDecorations();
     layoutTrack();
     updateSelection();
@@ -281,10 +235,10 @@ function clearSchedule() {
 
 function changed() {
     draft += 1;
-    hasText = /\S/.test(ui.text.value);
+    hasText = /\S/.test(editor.text);
     notice = "";
     error = "";
-    ui.count.textContent = `${ui.text.value.length} 字符`;
+    ui.count.textContent = `${editor.length} 字符`;
     schedule();
     requestDecorations();
     requestDraw();
@@ -299,7 +253,7 @@ async function saveOnce() {
     const version = draft;
     submitted = version;
     const id = workspace.id;
-    const args = { id, script: ui.text.value, settings: { ...settings }, anchor };
+    const args = { id, script: editor.text, settings: { ...settings }, anchor };
     anchor = undefined;
     saving = invoke("save_workspace", args).then(view => {
         if (workspace?.id !== id) return;
@@ -357,7 +311,7 @@ async function switchWorkspace(open) {
     changing = true;
     try {
         await flush();
-        ui.text.readOnly = true;
+        editor.setReadOnly(true);
         const view = await open();
         playback.stop();
         envelope.clear();
@@ -365,7 +319,7 @@ async function switchWorkspace(open) {
         await refreshCatalog();
     } finally {
         changing = false;
-        ui.text.readOnly = false;
+        editor.setReadOnly(!workspace);
         render();
     }
 }
@@ -634,7 +588,7 @@ async function poll() {
             play();
         }
         if (jobChanged) {
-            updateHighlights();
+            requestDecorations();
             requestDraw();
         }
         render();
@@ -645,40 +599,33 @@ async function poll() {
     }
 }
 
-ui.text.addEventListener("beforeinput", event => {
-    if (composing || event.isComposing) return;
-    before = { text: ui.text.value, start: ui.text.selectionStart, end: ui.text.selectionEnd, type: event.inputType };
-});
-ui.text.addEventListener("input", event => {
-    if (composing || event.isComposing) return;
-    if (before?.type === "deleteContentBackward" && before.start === before.end) {
-        before.start -= Math.max(0, before.text.length - ui.text.value.length);
-    } else if (before?.type === "deleteContentForward" && before.start === before.end) {
-        before.end += Math.max(0, before.text.length - ui.text.value.length);
+function editScript(update) {
+    if (composing) return;
+    let start = update.startState.doc.length;
+    let end = 0;
+    update.changes.iterChangedRanges((from, to) => {
+        start = Math.min(start, from);
+        end = Math.max(end, to);
+    });
+    if (exact() || saving && submitted === draft) anchor = start;
+    if (decorated.length) {
+        const shift = update.state.doc.length - update.startState.doc.length;
+        decorated = preserveDecorations(update.startState.doc.toString(), start, end, shift);
     }
-    if ((exact() || saving && submitted === draft) && before?.start >= 0) anchor = before.start;
-    decorated = preserveDecorations(before?.text, before?.start, before?.end);
-    before = undefined;
     changed();
-});
-ui.text.addEventListener("compositionstart", () => {
-    composing = true;
-    clearSchedule();
-    for (const name of ["even", "odd", "stale", "generating", "selection", "playing"]) {
-        CSS.highlights?.delete(`segment-${name}`);
+}
+
+function composeScript(active) {
+    composing = active;
+    if (active) {
+        clearSchedule();
+        render();
+    } else {
+        decorated = [];
+        changed();
     }
-});
-ui.text.addEventListener("compositionend", () => {
-    composing = false;
-    decorated = [];
-    before = undefined;
-    changed();
-});
-ui.text.addEventListener("scroll", syncMirror);
-ui.text.addEventListener("select", updateSelection);
-document.addEventListener("selectionchange", () => {
-    if (document.activeElement === ui.text) updateSelection();
-});
+}
+
 ui.speed.onchange = () => {
     settings.speed = Number(ui.speed.value);
     changed();
@@ -722,13 +669,8 @@ ui.open.onclick = () => perform(() => pick("manuscript", async path => {
     const id = workspace.id;
     const script = await invoke("read_script", { path });
     if (workspace.id !== id) return;
-    decorated = [];
-    ui.text.focus();
-    ui.text.select();
-    if (!document.execCommand("insertText", false, script)) {
-        ui.text.setRangeText(script, 0, ui.text.value.length, "end");
-        changed();
-    }
+    editor.focus();
+    editor.replace(script);
 }));
 ui.export.onclick = () => perform(() => pick("wav", async path => {
     await flush();
@@ -784,7 +726,7 @@ document.addEventListener("keydown", event => {
     if (event.ctrlKey && ["o", "s", "enter"].includes(key)) {
         event.preventDefault();
         ({ o: ui.open, s: ui.export, enter: ui.generate })[key].click();
-    } else if (key === " " && !event.target.closest("input, textarea, select, button, summary")) {
+    } else if (key === " " && !event.target.closest("input, [contenteditable], select, button, summary")) {
         event.preventDefault();
         ui.play.click();
     } else if (event.key === "Escape") {
@@ -796,7 +738,7 @@ document.addEventListener("pointerdown", event => {
         if (!popup.contains(event.target)) popup.open = false;
     }
 });
-new ResizeObserver(() => { syncMirror(); layoutTrack(); }).observe(document.querySelector("main"));
+new ResizeObserver(layoutTrack).observe(document.querySelector("main"));
 
 async function init() {
     await window.__TAURI__.event.listen("studio-close", () => {

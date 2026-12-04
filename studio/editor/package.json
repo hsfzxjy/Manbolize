@@ -1,0 +1,17 @@
+{
+    "name": "manbolize-studio-editor",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "node build.mjs",
+        "check": "node build.mjs --check"
+    },
+    "dependencies": {
+        "@codemirror/commands": "6.11.2",
+        "@codemirror/state": "6.7.6",
+        "@codemirror/view": "6.44.2"
+    },
+    "devDependencies": {
+        "esbuild": "0.28.2"
+    }
+}

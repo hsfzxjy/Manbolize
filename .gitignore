@@ -2,6 +2,7 @@
 /build*/
 /studio/target/
 /studio/gen/
+/studio/editor/node_modules/
 /out/
 /dist/
 /.cache/

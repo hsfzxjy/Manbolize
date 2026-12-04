@@ -95,8 +95,8 @@ def check(exe, out, shots=False, long=False):
             if shots:
                 web.capture(out, name)
 
-        def edit(text, select="ui.text.select()"):
-            js("ui.text.focus(); " + select)
+        def edit(text, select="editor.select()"):
+            js("editor.focus(); " + select)
             web.call("Input.insertText", text=text)
 
         def saved():
@@ -129,15 +129,21 @@ def check(exe, out, shots=False, long=False):
         workspace_id = js("workspace.id")
         folder = data / f"workspace-{workspace_id}"
         edit(TEXT)
-        assert js("ui.text.value") == TEXT
+        assert js("editor.text") == TEXT
         shot("02-pasted")
         view = saved()
         assert len(view["segments"]) == 4
-        assert js("CSS.highlights.get('segment-even').size === 2")
-        js("ui.text.setSelectionRange(4, 14); updateSelection()")
+        sync("ui.text.querySelectorAll('span.segment-even').length === 2")
+        assert js(
+            "[...ui.text.querySelectorAll('span.segment-text')].every(mark => {"
+            "const span = workspace.segments.find(segment => segment.id === mark.dataset.segment);"
+            "return getComputedStyle(mark).backgroundColor !== 'rgba(0, 0, 0, 0)' &&"
+            " mark.textContent === editor.text.slice(span.start, span.end);})"
+        )
+        js("editor.select(4, 14)")
         assert (
             js(
-                "selected.length === 2 && ui.text.value.slice(ui.text.selectionStart, ui.text.selectionEnd)"
+                "selected.length === 2 && editor.text.slice(editor.selection.from, editor.selection.to)"
             )
             == TEXT[4:14]
         )
@@ -183,15 +189,15 @@ def check(exe, out, shots=False, long=False):
         assert js("ui.status.textContent.includes('无需生成')")
         assert js("workspace.segments.map(segment => segment.selected)") == original
 
-        edit("岸边", "ui.text.setSelectionRange(8, 10)")
+        edit("岸边", "editor.select(8, 10)")
         assert saved()["segments"][1]["selected"] is None
         click("play")
         sync("playback.state === 'gap' && playback.cursor?.id === workspace.segments[0].id")
         click("stop")
-        edit("河边", "ui.text.setSelectionRange(8, 10)")
+        edit("河边", "editor.select(8, 10)")
         assert saved()["segments"][1]["selected"] == original[1]
 
-        edit("黄昏", "ui.text.setSelectionRange(0, 2)")
+        edit("黄昏", "editor.select(0, 2)")
         changed = saved()
         assert changed["segments"][0]["selected"] is None and changed["segments"][0]["stale"]
         assert [item["selected"] for item in changed["segments"][1:]] == original[1:]
@@ -203,10 +209,10 @@ def check(exe, out, shots=False, long=False):
         new = generated(1)
         metrics["local_regeneration_s"] = time.perf_counter() - began
         assert [item["selected"] for item in new["segments"][1:]] == original[1:]
-        edit("清晨", "ui.text.setSelectionRange(0, 2)")
+        edit("清晨", "editor.select(0, 2)")
         assert saved()["segments"][0]["selected"] == original[0]
 
-        js("ui.text.setSelectionRange(0, 1); updateSelection()")
+        js("editor.select(0, 1)")
         click("regenerate-selected")
         alternate = generated(1)
         segment = alternate["segments"][0]
@@ -232,10 +238,10 @@ def check(exe, out, shots=False, long=False):
             file.stat().st_size for file in folder.rglob("*") if file.is_file()
         )
 
-        js("ui.text.focus(); ui.text.setSelectionRange(0, 1); updateSelection()")
+        js("editor.focus(); editor.select(0, 1)")
         click("regenerate-selected")
         sync("job.id !== window.priorJob && job.phase === 'running' && !!job.segment")
-        edit("午后", "ui.text.setSelectionRange(0, 2)")
+        edit("午后", "editor.select(0, 2)")
         late = generated(1)
         assert late["segments"][0]["selected"] is None
         assert late["segments"][0]["takes"][0]["applicable"] is False
@@ -255,7 +261,7 @@ def check(exe, out, shots=False, long=False):
             modifiers=2,
             windowsVirtualKeyCode=90,
         )
-        sync(f"ui.text.value === {json.dumps(TEXT)}")
+        sync(f"editor.text === {json.dumps(TEXT)}")
         assert saved()["segments"][0]["selected"] in [
             take["id"] for take in late["segments"][0]["takes"]
         ]
@@ -275,9 +281,9 @@ def check(exe, out, shots=False, long=False):
             modifiers=2,
             windowsVirtualKeyCode=89,
         )
-        sync("ui.text.value.startsWith('午后')")
+        sync("editor.text.startsWith('午后')")
         assert saved()["segments"][0]["selected"] is None
-        edit("清晨", "ui.text.setSelectionRange(0, 2)")
+        edit("清晨", "editor.select(0, 2)")
         assert saved()["segments"][0]["selected"] is not None
 
         click("http")
@@ -301,10 +307,16 @@ def check(exe, out, shots=False, long=False):
         click("new-workspace")
         sync(f"workspace.id !== {json.dumps(workspace_id)}")
         secondary = js("workspace.id")
-        edit("𠮷鱼说：Hello, world！\n天气晴朗。")
+        mixed_text = "𠮷鱼说：Hello, world！\n天气晴朗。"
+        js(
+            "editor.focus(); editor.select(); const data = new DataTransfer();"
+            f"data.setData('text/plain', {json.dumps(mixed_text)});"
+            "data.setData('text/html', '<b>ignored</b>');"
+            "editor.view.contentDOM.dispatchEvent(new ClipboardEvent('paste', {clipboardData: data}));"
+        )
         unicode = saved()
         assert js(
-            "workspace.segments.map(segment => ui.text.value.slice(segment.start, segment.end))"
+            "workspace.segments.map(segment => editor.text.slice(segment.start, segment.end))"
         ) == [
             "𠮷鱼说：Hello, world！",
             "天气晴朗。",
@@ -315,18 +327,19 @@ def check(exe, out, shots=False, long=False):
         web.call("Input.insertText", text="中文")
         sync("!composing")
         assert "中文" in saved()["script"]
+        assert not js("ui.text.querySelector('b')")
         edit(MANUSCRIPT if long else MANUSCRIPT * 180)
         began = time.perf_counter()
         sync("exact() && workspace.segments.length > 25")
         metrics["large_paste_to_authoritative_segments_s"] = time.perf_counter() - began
-        metrics["large_paste_code_units"] = js("ui.text.value.length")
-        caret = js("ui.text.selectionStart")
-        js("ui.text.scrollTop=0; ui.text.setSelectionRange(8, 22)")
+        metrics["large_paste_code_units"] = js("editor.length")
+        caret = js("editor.selection.from")
+        js("editor.select(8, 22); editor.view.scrollDOM.scrollTop=0")
         shot("10-long-manuscript")
         assert js(
-            "ui.text.selectionStart === 8 && ui.text.selectionEnd === 22 && ui.text.scrollTop === 0"
+            "editor.selection.from === 8 && editor.selection.to === 22 && editor.view.scrollDOM.scrollTop === 0"
         )
-        js(f"ui.text.setSelectionRange({caret}, {caret})")
+        js(f"editor.select({caret}, {caret})")
 
         click("rename-workspace")
         js("ui['workspace-name'].value='混合文本测试'; ui['workspace-confirm'].click()")
@@ -335,6 +348,9 @@ def check(exe, out, shots=False, long=False):
         dpi = u.GetDpiForWindow(hwnd)
         win32gui.MoveWindow(hwnd, left, top, round(612 * dpi / 96), round(570 * dpi / 96), True)
         sync("innerWidth < 700")
+        sync(
+            "[...ui.text.querySelectorAll('span.segment-text')].some(mark => mark.getClientRects().length > 1)"
+        )
         shot("11-compact-multiple-workspaces")
         click("sidebar-toggle")
         shot("12-sidebar-collapsed")
