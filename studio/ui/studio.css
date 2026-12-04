@@ -29,9 +29,12 @@ button:disabled, input:disabled, select:disabled { opacity: .44; cursor: default
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .toolbar, footer, .panel-bar, .commands, .generation, .transport { display: flex; align-items: center; }
 .toolbar { padding: 0 16px; background: #272c32; border-bottom: 1px solid #3b424a; justify-content: space-between; }
-.identity { display: flex; align-items: center; gap: 9px; color: #c9d4dc; letter-spacing: .02em; user-select: none; }
+.identity { display: flex; align-items: center; gap: 9px; color: #c9d4dc; letter-spacing: .02em; user-select: none; border: 0; padding: 0; background: transparent; }
+.identity:hover:not(:disabled), .identity:active:not(:disabled) { background: transparent; }
 .identity strong { color: var(--ink); font-weight: 650; }
-.identity svg { width: 23px; height: 23px; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+#about { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; text-align: center; padding: 24px; }
+#about::backdrop { background: #0008; }
+#about h2 { font-size: 16px; }
 .commands { gap: 6px; }
 main {
   display: grid;

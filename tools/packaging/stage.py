@@ -50,10 +50,10 @@ def stage(dest, voice, encoder=None, native_only=False):
                 hashlib.file_digest(stream, "sha256").hexdigest()
             )
     manifest.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
-    for name in ("EasyManbo.exe", "EasyManboCore.dll"):
+    for name in ("Manbolize.exe", "ManbolizeCore.dll"):
         shutil.copy2(ROOT / "build/Release" / name, dest)
     if not native_only:
-        shutil.copy2(ROOT / "studio/target/release/EasyManboStudio.exe", dest)
+        shutil.copy2(ROOT / "studio/target/release/ManbolizeStudio.exe", dest)
         write_notice(notices / "Studio-dependencies.txt")
     shutil.copy2(ROOT / ".cache/ort/runtimes/win-x64/native/onnxruntime.dll", dest)
     libs = Path(openvino.__file__).parent / "libs"
@@ -101,6 +101,7 @@ def stage(dest, voice, encoder=None, native_only=False):
             "docs/studio.png",
             "docs/window.png",
             "docs/voices/mambo.txt",
+            "studio/ui/manbolize.svg",
         ]:
             target = dest / relative
             target.parent.mkdir(exist_ok=True, parents=True)
@@ -119,7 +120,7 @@ def stage(dest, voice, encoder=None, native_only=False):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--name", default="EasyManbo")
+    p.add_argument("--name", default="Manbolize")
     p.add_argument("--voice", type=Path, default=ROOT / "artifacts/mambo-reference-voice")
     p.add_argument("--encoder", type=Path, help="Experimental replacement RoBERTa ONNX")
     p.add_argument("--native-only", action="store_true", help="Stage a development fixture")

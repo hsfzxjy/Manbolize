@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EasyManbo Studio</title>
+  <title>曼波话 Studio</title>
   <link rel="stylesheet" href="studio.css">
   <script defer src="studio.js"></script>
 </head>
 <body>
   <header class="toolbar">
-    <div class="identity">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 18v-4m5 9V9m6 17V6m6 17V9m5 9v-4"/></svg>
-      <span>EasyManbo <strong>Studio</strong></span>
-    </div>
+    <button class="identity" id="identity" title="关于曼波话 Studio" aria-haspopup="dialog">
+      <img src="manbolize.svg" alt="" width="23" height="23">
+      <span>曼波话 <strong>Studio</strong></span>
+    </button>
     <div class="commands">
       <button id="open" title="打开 UTF-8 文稿（Ctrl+O）">打开文稿…</button>
       <button id="export" title="保存 WAV（Ctrl+S）" disabled>导出 WAV…</button>
@@ -73,5 +73,11 @@
     </section>
   </main>
   <footer><span id="status" role="status">正在载入音色…</span><span id="backend" title="物理设备执行计数">离线 · 32 kHz 单声道</span></footer>
+  <dialog id="about" aria-labelledby="about-title">
+    <img src="manbolize.svg" alt="" width="48" height="48">
+    <h2 id="about-title">Manbolize（曼波话） Studio</h2>
+    <p>本地普通话语音合成</p>
+    <form method="dialog"><button autofocus>关闭</button></form>
+  </dialog>
 </body>
 </html>

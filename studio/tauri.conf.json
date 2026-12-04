@@ -1,5 +1,5 @@
 {
-  "productName": "EasyManbo Studio",
+  "productName": "Manbolize Studio",
   "version": "0.1.0",
   "identifier": "local.easymanbo.studio",
   "build": { "frontendDist": "ui" },
@@ -8,7 +8,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "EasyManbo Studio",
+        "title": "曼波话 Studio",
         "width": 1060,
         "height": 750,
         "minWidth": 580,
@@ -21,5 +21,5 @@
       "capabilities": ["studio"]
     }
   },
-  "bundle": { "active": false, "icon": ["../src/manbo.ico", "icon.png"] }
+  "bundle": { "active": false, "icon": ["icons/manbolize.ico", "icons/manbolize.png"] }
 }

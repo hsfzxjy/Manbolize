@@ -1,15 +1,17 @@
-# 曼波朗读 · EasyManbo
+# 曼波话
+
+<img src="studio/ui/manbolize.svg" alt="曼波话标志" width="84" height="84">
 
 [English](README.en.md)
 
-**EasyManbo（曼波朗读）** 是一款本地离线运行的 Windows 普通话语音合成工具，内置「曼波」音色，开箱即用。无论是录制短句旁白，还是朗读整篇长文稿，都可以直接生成并导出为音频文件；所有模型与音频处理均在本地完成，断网也能正常使用。
+**Manbolize（曼波话）** 是一款本地离线运行的 Windows 普通话语音合成工具，内置「曼波」音色，开箱即用。无论是录制短句旁白，还是朗读整篇长文稿，都可以直接生成并导出为音频文件；所有模型与音频处理均在本地完成，断网也能正常使用。
 
 软件同时提供两套桌面界面，以及供第三方程序调用的本地 HTTP 接口：
 
-- **EasyManbo Studio**（`EasyManboStudio.exe`）：现代界面，支持波形预览与点击跳转进度。
-- **经典窗口**（`EasyManbo.exe`）：轻量传统窗口，不依赖 WebView2，适合作为基础或备用界面。
+- **曼波话 Studio**（`ManbolizeStudio.exe`）：现代界面，支持波形预览与点击跳转进度。
+- **经典窗口**（`Manbolize.exe`）：轻量传统窗口，不依赖 WebView2，适合作为基础或备用界面。
 
-![EasyManbo Studio 正在生成语音，同时播放已生成的段落](docs/studio.png)
+![曼波话 Studio 正在生成语音，同时播放已生成的段落](docs/studio.png)
 
 ## 主要特性
 
@@ -26,7 +28,7 @@
 ### 系统要求
 
 - **操作系统**：Windows 11（64 位）
-- **组件依赖**：Studio 界面基于 Microsoft Edge WebView2（Windows 11 通常已预装）。若系统缺少该组件，可先使用经典窗口 `EasyManbo.exe`，或前往微软官网下载安装 [WebView2 Evergreen 独立安装程序](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)。
+- **组件依赖**：Studio 界面基于 Microsoft Edge WebView2（Windows 11 通常已预装）。若系统缺少该组件，可先使用经典窗口 `Manbolize.exe`，或前往微软官网下载安装 [WebView2 Evergreen 独立安装程序](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)。
 - **硬件要求**：支持 Intel 加速设备或纯 CPU 运行。
 - **磁盘空间**：完整安装两个界面共需约 **953 MB**。
 
@@ -34,19 +36,19 @@
 
 提供 **安装版** 与 **便携版** 两种方式，位于 `dist` 目录中：
 
-- **安装版（推荐）**：双击运行 `EasyManbo-Mambo-Setup.exe`，选择一个空文件夹作为安装路径（默认路径为 `%LOCALAPPDATA%\EasyManbo\Mambo`），安装完成页可直接勾选启动 Studio。之后可通过安装目录中的 `EasyManboStudio.exe` 或 `EasyManbo.exe` 启动。
-- **便携版（免安装）**：将 `EasyManbo-Mambo.zip` 完整解压至任意目录，保留目录内所有文件，直接运行其中的 `EasyManboStudio.exe` 或 `EasyManbo.exe` 即可。
+- **安装版（推荐）**：双击运行 `Manbolize-Mambo-Setup.exe`，选择一个空文件夹作为安装路径（默认路径为 `%LOCALAPPDATA%\Manbolize\Mambo`）。安装完成后，可在开始菜单的 Manbolize 文件夹中启动 Studio 或经典窗口。
+- **便携版（免安装）**：将 `Manbolize-Mambo.zip` 完整解压至任意目录，保留目录内所有文件，直接运行其中的 `ManbolizeStudio.exe` 或 `Manbolize.exe` 即可。
 
 ### 更新与卸载
 
-- **更新**：将新版本安装或解压到另一个空文件夹即可。
-- **卸载**：安装版可运行安装目录下的 `Uninstall.exe`；便携版直接删除整个文件夹即可（删除前注意先将需要保留的录音文件移出）。
+- **更新**：将新版本安装或解压到另一个空文件夹。Studio 会继续使用原有的 WebView2 配置目录，旧安装及录音文件会保留。如需继续使用已有的兼容音色包，可在界面的音色选择器中打开其 `files.json`。
+- **卸载**：在 Windows「已安装的应用」中选择 Manbolize（曼波话），或运行安装目录下的 `Uninstall.exe`。便携版可直接删除文件夹，删除前请移出需要保留的录音。
 
 ---
 
 ## 快速上手
 
-1. 启动 **EasyManbo Studio** 或 **经典窗口**，确认界面中的音色显示为 **「曼波 Mambo」**、状态为 **「就绪」**。
+1. 启动 **曼波话 Studio** 或 **经典窗口**，确认界面中的音色显示为 **「曼波 Mambo」**、状态为 **「就绪」**。
 2. 在 **「朗读文稿」** 输入框中粘贴测试文本，例如：
    > 清晨，我推开窗，河边的雾已经散了。
 3. 保持默认 **1.00 ×** 语速（若希望旁白偏慢，可先在左侧调至 **0.90 ×**），点击 **「生成语音」**。
@@ -78,7 +80,7 @@
 ## 常见问题
 
 - **音色加载失败怎么办？**
-  请检查 `EasyManbo-Mambo.zip` 是否已完整解压（切勿只拖出单个 exe 运行），或尝试使用安装版重新安装到一个新的空文件夹中。
+  请检查 `Manbolize-Mambo.zip` 是否已完整解压（切勿只拖出单个 exe 运行），或尝试使用安装版重新安装到一个新的空文件夹中。
 - **电脑没有可用的 Intel 加速设备能运行吗？**
   可以。无可用加速设备时程序支持使用 CPU 进行朗读。
 - **调整语速后声音会变调吗？**

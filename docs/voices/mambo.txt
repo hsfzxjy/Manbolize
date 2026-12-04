@@ -1,4 +1,4 @@
-Mambo fixed-voice profile for EasyManbo
+Mambo fixed-voice profile for Manbolize
 
 On 2026-12-03 the project owner explicitly confirmed that the publicly available Mambo checkpoints and recordings are authorized for use in this project and directed their integration. This local build converts the following files and includes the matching reference recording. Permissions for use outside this project or public redistribution remain unspecified.
 
@@ -11,4 +11,4 @@ refer.wav: 8e9c9363e3abc02486012b3c889dc73540aebf044019de4426266c19099658c3
 Reference transcript from the release engine_contract.py:
 大家好，欢迎来到我的频道，今天给大家分享一个有趣的内容
 
-The upstream application uses the MIT license for its code. The Mambo model and recording retain their separate rights. The owner's confirmation is the basis for project use. The conversion and packaging commands are in docs/MAMBO.md in the EasyManbo source repository.
+The upstream application uses the MIT license for its code. The Mambo model and recording retain their separate rights. The owner's confirmation is the basis for project use. The conversion and packaging commands are in docs/MAMBO.md in the Manbolize source repository.

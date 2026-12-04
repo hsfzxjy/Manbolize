@@ -2,7 +2,9 @@
 
 ## Desktop and shared core
 
-[Native Win32](../src/main.cpp) and [Studio](../studio/src/main.rs) are alternative Windows entry points in one distribution. Studio uses Rust, Tauri and a bundled HTML/CSS/JS interface in Windows WebView2. Both call [EasyManboCore.dll](../src/core.h). Each running app has its own core and loaded voice. Its optional [HTTP listener](HTTP.md) binds exclusively to loopback and shares the same synthesis slot as its GUI. The native executable also provides headless serving.
+[Native Win32](../src/main.cpp) and [Studio](../studio/src/main.rs) are alternative Windows entry points in one distribution. Studio uses Rust, Tauri and a bundled HTML/CSS/JS interface in Windows WebView2. Both call [ManbolizeCore.dll](../src/core.h). Each running app has its own core and loaded voice. Its optional [HTTP listener](HTTP.md) binds exclusively to loopback and shares the same synthesis slot as its GUI. The native executable also provides headless serving.
+
+Studio retains the internal identifier `local.easymanbo.studio` so existing WebView2 profiles stay in use. Both applications resolve the bundled `files.json` beside their executable, and both can open an existing compatible voice pack through its own `files.json`. The core DLL retains its existing `em_*` exports.
 
 The C ABI uses an opaque handle, caller-owned buffers and UTF-8 inputs. The caller quiesces concurrent calls before destruction. Load, generate, export and HTTP changes enqueue work. Status separates completed segments, available audio frames and playback position. Position and waveform stride use 32 kHz mono frames. A take ID and stride identify a waveform envelope. The core rejects stale cursors. The handle joins its workers and releases audio, HTTP and scratch resources on shutdown.
 

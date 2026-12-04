@@ -3,13 +3,17 @@ fn main() {
     let native = root.join("../build/Release");
     println!(
         "cargo:rerun-if-changed={}",
-        native.join("EasyManboCore.lib").display()
+        native.join("ManbolizeCore.lib").display()
     );
     println!("cargo:rustc-link-search=native={}", native.display());
-    println!("cargo:rustc-link-lib=dylib=EasyManboCore");
-    let manifest = include_str!("../src/EasyManbo.manifest")
-        .replace("EasyManbo.LocalSpeech", "EasyManbo.Studio");
-    let windows = tauri_build::WindowsAttributes::new().app_manifest(manifest);
+    println!("cargo:rustc-link-lib=dylib=ManbolizeCore");
+    let manifest = include_str!("../src/Manbolize.manifest")
+        .replace("Manbolize.LocalSpeech", "Manbolize.Studio");
+    let icon = root.join("icons/manbolize.ico");
+    println!("cargo:rerun-if-changed={}", icon.display());
+    let windows = tauri_build::WindowsAttributes::new()
+        .app_manifest(manifest)
+        .window_icon_path(icon);
     tauri_build::try_build(tauri_build::Attributes::new().windows_attributes(windows))
         .expect("failed to prepare Studio assets");
 }

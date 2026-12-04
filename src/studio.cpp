@@ -10,7 +10,7 @@
 namespace {
 constexpr COLORREF canvas = RGB(247, 246, 241), forest = RGB(26, 64, 54), ink = RGB(27, 49, 41),
                    muted = RGB(88, 111, 98), pale = RGB(230, 239, 228), cream = RGB(249, 250, 238),
-                   gold = RGB(225, 193, 115), leaf = RGB(45, 104, 77), line = RGB(208, 217, 205);
+                   leaf = RGB(45, 104, 77), line = RGB(208, 217, 205);
 void fill(HDC dc, RECT box, COLORREF color) {
     SetDCBrushColor(dc, color);
     FillRect(dc, &box, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
@@ -179,17 +179,13 @@ void Studio::draw(HDC dc) const {
     rule = units(14, 218, 92, 1);
     OffsetRect(&rule, 0, dy);
     fill(dc, rule, RGB(58, 93, 78));
-    // Audio mark in the sidebar, scaled using the dialog's font metrics.
     auto mark = units(13, 13, 21, 21);
     auto rad = units(0, 0, 7, 7).right;
-    rounded(dc, mark, rad, gold, gold);
-    const int lengths[]{5, 10, 15, 8, 4};
-    for (int i = 0; i < 5; ++i) {
-        int mid = (mark.top + mark.bottom) / 2, half = MulDiv(mark.bottom - mark.top, lengths[i], 44);
-        int x = mark.left + (i + 1) * (mark.right - mark.left) / 6;
-        RECT bar{x, mid - half, x + std::max(1L, (mark.right - mark.left) / 18), mid + half};
-        fill(dc, bar, forest);
-    }
+    auto size = std::min(mark.right - mark.left, mark.bottom - mark.top);
+    auto top = (mark.top + mark.bottom - size) / 2;
+    auto icon = LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, size, size,
+                           LR_SHARED);
+    DrawIconEx(dc, mark.left, top, static_cast<HICON>(icon), size, size, 0, nullptr, DI_NORMAL);
     auto card = units(138, 45, 352, 134);
     card.right += dx;
     card.bottom += dy;

@@ -50,7 +50,7 @@ def write_notice(destination):
             content = file.read_text(encoding="utf-8", errors="strict").strip()
             grouped.setdefault(content, []).append(label)
     parts = [
-        "EasyManbo Studio — third-party notices",
+        "Manbolize Studio — third-party notices",
         "Locked Windows x64 Cargo dependency graph",
         *index,
     ]

@@ -32,7 +32,7 @@ struct RawState {
     message: [c_char; 1024],
 }
 
-#[link(name = "EasyManboCore")]
+#[link(name = "ManbolizeCore")]
 extern "C" {
     fn em_create() -> *mut c_void;
     fn em_destroy(core: *mut c_void);
@@ -217,7 +217,7 @@ async fn pick(window: WebviewWindow, kind: String) -> Result<Option<PathBuf>, St
         match kind.as_str() {
             "manuscript" => Ok(dialog.add_filter("UTF-8 文稿", &["txt"]).pick_file()),
             "profile" => Ok(dialog
-                .add_filter("EasyManbo 音色清单", &["json"])
+                .add_filter("曼波话音色清单", &["json"])
                 .set_file_name("files.json")
                 .pick_file()),
             "wav" => Ok(dialog
@@ -254,7 +254,7 @@ fn main() {
             ) -> i32;
         }
         let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-        let title = wide("EasyManbo Studio");
+        let title = wide("曼波话 Studio");
         let message = wide(&error);
         unsafe { MessageBoxW(0, message.as_ptr(), title.as_ptr(), 0x10) };
     }
@@ -262,9 +262,9 @@ fn main() {
 
 fn run() -> Result<(), String> {
     tauri::webview_version().map_err(|_| {
-        "Studio 需要 Microsoft Edge WebView2 Runtime。可先使用 EasyManbo.exe，或从微软获取 WebView2 Evergreen 离线安装包。".to_string()
+        "Studio 需要 Microsoft Edge WebView2 Runtime。可先使用 Manbolize.exe，或从微软获取 WebView2 Evergreen 离线安装包。".to_string()
     })?;
-    let core = Core(NonNull::new(unsafe { em_create() }).ok_or("无法启动 EasyManbo 本地引擎。")?);
+    let core = Core(NonNull::new(unsafe { em_create() }).ok_or("无法启动曼波话本地引擎。")?);
     tauri::Builder::default()
         .manage(core)
         .on_window_event(|window, event| {

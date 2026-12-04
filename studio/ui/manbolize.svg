@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="117 115 1020 1020" width="256" height="256">
+  <defs>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="426" y1="601" x2="742" y2="438">
+      <stop stop-color="#79b7fc"/>
+      <stop offset=".55" stop-color="#b87bfc"/>
+      <stop offset="1" stop-color="#fc7bcb"/>
+    </linearGradient>
+    <linearGradient id="left-leg" gradientUnits="userSpaceOnUse" x1="378" y1="588" x2="380" y2="849">
+      <stop stop-color="#609cfb" stop-opacity="0"/>
+      <stop offset="1" stop-color="#609cfb"/>
+    </linearGradient>
+    <linearGradient id="right-leg" gradientUnits="userSpaceOnUse" x1="857" y1="554" x2="857" y2="781">
+      <stop stop-color="#b681fc" stop-opacity="0"/>
+      <stop offset="1" stop-color="#b681fc"/>
+    </linearGradient>
+    <linearGradient id="blue" x2="0" y2="1">
+      <stop stop-color="#7dbefb"/>
+      <stop offset="1" stop-color="#5593fc"/>
+    </linearGradient>
+    <linearGradient id="pink" x2="0" y2="1">
+      <stop stop-color="#ff7bc7"/>
+      <stop offset="1" stop-color="#d378ef"/>
+    </linearGradient>
+    <clipPath id="left"><rect x="347" y="570" width="100" height="285"/></clipPath>
+    <clipPath id="right"><rect x="801" y="550" width="112" height="240"/></clipPath>
+    <path id="m" d="M348 798 386 547C398 466 421 420 474 420c64 0 90 78 122 145
+      21 44 29 39 47 5 38-72 74-167 142-167 51 0 71 38 83 105l43 233
+      c5 24-7 41-26 45-21 5-40-10-45-36l-31-200c-4-26-13-37-27-37
+      -27 0-41 39-56 81-29 79-51 125-103 125-49 0-75-60-110-117
+      -10-15-21-19-32-18-24 1-33 23-36 49l-15 168c-2 29-19 51-41 50
+      -24 0-46-24-41-53z"/>
+  </defs>
+  <rect x="117" y="115" width="1020" height="1020" rx="222" fill="#030303"/>
+  <rect x="200" y="574" width="55" height="115" rx="27.5" fill="url(#blue)"/>
+  <rect x="281" y="508" width="55" height="239" rx="27.5" fill="url(#blue)"/>
+  <use href="#m" fill="url(#wave)"/>
+  <use href="#m" fill="url(#left-leg)" clip-path="url(#left)"/>
+  <use href="#m" fill="url(#right-leg)" clip-path="url(#right)"/>
+  <rect x="918" y="509" width="55" height="220" rx="27.5" fill="url(#pink)"/>
+  <rect x="1000" y="574" width="55" height="111" rx="27.5" fill="url(#pink)"/>
+</svg>

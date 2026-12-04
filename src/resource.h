@@ -23,3 +23,4 @@
 #define ID_STOP 1022
 
 #define IDI_APP 102
+#define ID_ABOUT 0x1100

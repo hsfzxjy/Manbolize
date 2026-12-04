@@ -1,1 +1,1 @@
-"""EasyManbo build, conversion, packaging and diagnostic tools."""
+"""Manbolize build, conversion, packaging and diagnostic tools."""

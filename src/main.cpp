@@ -128,6 +128,9 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         SetWindowLongPtrW(h, DWLP_USER, lp);
         SetWindowSubclass(GetDlgItem(h, ID_TEXT), editor_keys, 1, 0);
         auto instance = GetModuleHandleW(nullptr);
+        auto menu = GetSystemMenu(h, FALSE);
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING, ID_ABOUT, L"关于曼波话…");
         for (int size : {ICON_SMALL, ICON_BIG}) {
             auto icon =
                 LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
@@ -154,6 +157,20 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     }
     if (!w) return FALSE;
     switch (m) {
+        case WM_SYSCOMMAND:
+            if ((wp & 0xfff0) == ID_ABOUT) {
+                TASKDIALOGCONFIG about{sizeof(about)};
+                about.hwndParent = h;
+                about.hInstance = GetModuleHandleW(nullptr);
+                about.pszWindowTitle = L"关于曼波话";
+                about.pszMainIcon = MAKEINTRESOURCEW(IDI_APP);
+                about.pszMainInstruction = L"Manbolize（曼波话）";
+                about.pszContent = L"本地普通话语音合成";
+                about.dwCommonButtons = TDCBF_CLOSE_BUTTON;
+                TaskDialogIndirect(&about, nullptr, nullptr, nullptr);
+                return TRUE;
+            }
+            return FALSE;
         case WM_PAINT: {
             PAINTSTRUCT ps;
             auto dc = BeginPaint(h, &ps);
@@ -197,7 +214,7 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 picker.hwndOwner = h;
                 picker.lpstrFile = file;
                 picker.nMaxFile = 32768;
-                picker.lpstrFilter = L"EasyManbo 音色清单 (files.json)\0files.json\0\0";
+                picker.lpstrFilter = L"曼波话音色清单 (files.json)\0files.json\0\0";
                 picker.lpstrTitle = L"选择已获授权的本地音色包中的 files.json";
                 picker.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
                 if (GetOpenFileNameW(&picker)) em_load(w->core.get(), utf8(file).c_str(), w->intel);

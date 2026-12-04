@@ -1,6 +1,8 @@
 # Local speech API v1
 
-Enable **本地 HTTP 服务** in the desktop app. It binds only to `127.0.0.1`; the default port is `9880`. One active synthesis slot is shared by the GUI and HTTP. Closing the app also stops the listener. For a headless local session start `EasyManbo.exe --serve --port 9880`. Use `--cpu` to force CPU inference.
+Enable **本地 HTTP 服务** in the desktop app. It binds only to `127.0.0.1`; the default port is `9880`. One active synthesis slot is shared by the GUI and HTTP. Closing the app also stops the listener. For a headless local session start `Manbolize.exe --serve --port 9880`. Use `--cpu` to force CPU inference.
+
+The service identifies itself with the `Server: Manbolize` response header.
 
 ## Synthesize a WAV in PowerShell
 

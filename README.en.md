@@ -1,15 +1,17 @@
-# EasyManbo · Mandarin TTS with Mambo
+# Manbolize · Mandarin TTS with Mambo
+
+<img src="studio/ui/manbolize.svg" alt="Manbolize logo" width="84" height="84">
 
 [中文指南](README.md)
 
-**EasyManbo** is an offline Mandarin Chinese text-to-speech (TTS) desktop app powered by the Mambo voice. Whether you need a quick voiceover line or a full-length narration, you can generate speech locally and export the result as a WAV file—no internet connection required, with voice checkpoints and models bundled right in the app.
+**Manbolize** is an offline Mandarin Chinese text-to-speech (TTS) desktop app powered by the Mambo voice. Whether you need a quick voiceover line or a full-length narration, you can generate speech locally and export the result as a WAV file—no internet connection required, with voice checkpoints and models bundled right in the app.
 
-EasyManbo ships with two desktop interfaces and a built-in local HTTP API:
+Manbolize ships with two desktop interfaces and a built-in local HTTP API:
 
-- **EasyManbo Studio** (`EasyManboStudio.exe`): A modern UI featuring an interactive waveform to scrub through generated audio.
-- **Classic Window** (`EasyManbo.exe`): A lightweight traditional interface that runs without WebView2.
+- **Manbolize Studio** (`ManbolizeStudio.exe`): A modern UI featuring an interactive waveform to scrub through generated audio.
+- **Classic Window** (`Manbolize.exe`): A lightweight traditional interface that runs without WebView2.
 
-![EasyManbo Studio playing speech while it generates the next segment](docs/studio.png)
+![Manbolize Studio playing speech while it generates the next segment](docs/studio.png)
 
 ## Features
 
@@ -26,7 +28,7 @@ EasyManbo ships with two desktop interfaces and a built-in local HTTP API:
 ### System Requirements
 
 - **OS**: 64-bit Windows 11 (standard user account; no administrator privileges required).
-- **WebView2 (for Studio)**: Studio relies on Microsoft Edge WebView2, which is included on most Windows 11 systems. If it is missing, use the Classic Window (`EasyManbo.exe`) or install the **Evergreen Standalone Installer** from [Microsoft WebView2 Downloads](https://developer.microsoft.com/microsoft-edge/webview2/#download-section).
+- **WebView2 (for Studio)**: Studio relies on Microsoft Edge WebView2, which is included on most Windows 11 systems. If it is missing, use the Classic Window (`Manbolize.exe`) or install the **Evergreen Standalone Installer** from [Microsoft WebView2 Downloads](https://developer.microsoft.com/microsoft-edge/webview2/#download-section).
 - **Hardware**: Supports compatible Intel accelerators as well as standard CPU execution.
 - **Disk Space**: Both interfaces together require approximately **953 MB**.
 
@@ -34,13 +36,13 @@ EasyManbo ships with two desktop interfaces and a built-in local HTTP API:
 
 Choose either the installer or the portable archive from the `dist` folder:
 
-- **Installer (Recommended)**: Run `EasyManbo-Mambo-Setup.exe`, pick an empty destination folder (default: `%LOCALAPPDATA%\EasyManbo\Mambo`), and optionally launch Studio from the final setup screen. You can open `EasyManboStudio.exe` or `EasyManbo.exe` from the install directory afterward.
-- **Portable Edition**: Fully extract `EasyManbo-Mambo.zip` to a folder while keeping all extracted files together, then run either `EasyManboStudio.exe` or `EasyManbo.exe`.
+- **Installer (Recommended)**: Run `Manbolize-Mambo-Setup.exe` and pick an empty destination folder (default `%LOCALAPPDATA%\Manbolize\Mambo`). After setup, open Studio or the Classic Window from the Manbolize folder in Start.
+- **Portable Edition**: Fully extract `Manbolize-Mambo.zip` to a folder while keeping all extracted files together, then run either `ManbolizeStudio.exe` or `Manbolize.exe`.
 
 ### Updating & Uninstalling
 
-- **Update**: Install or extract the new version into a separate empty folder.
-- **Uninstall**: Run `Uninstall.exe` inside the installation directory for the installer edition. For the portable edition, move any saved recordings out of the folder before deleting it.
+- **Update**: Install or extract the new version into a separate empty folder. Studio reuses its existing WebView2 profile. Previous installations and recordings stay where they are. Open the `files.json` of an existing compatible voice pack in the voice picker to reuse it.
+- **Uninstall**: Choose Manbolize（曼波话） in Windows Installed Apps or run `Uninstall.exe` in the installation directory. For the portable edition, move any saved recordings out of the folder before deleting it.
 
 ---
 
@@ -48,7 +50,7 @@ Choose either the installer or the portable archive from the `dist` folder:
 
 > **Note:** The application UI is in Chinese. English translations for each label are provided below.
 
-1. Launch **EasyManbo Studio** or the **Classic Window**. Wait until the voice setting shows **曼波 Mambo** and the status reads **就绪** (_Ready_).
+1. Launch **Manbolize Studio** or the **Classic Window**. Wait until the voice setting shows **曼波 Mambo** and the status reads **就绪** (_Ready_).
 2. Paste the following sample sentence into the text editor:
    > 清晨，我推开窗，河边的雾已经散了。
    > _(“I opened the window early in the morning. The mist by the river had cleared.”)_
@@ -62,7 +64,7 @@ Choose either the installer or the portable archive from the `dist` folder:
 
 - **Opening Text Files**: Paste text directly, or click **打开文稿…** (_Open manuscript_) to load a **UTF-8 `.txt` file** (in Windows Notepad, select UTF-8 under _Save as_). The editor displays the loaded file path; click **返回编辑** (_Back to editor_) anytime to return to your previous typed draft.
 - **Segmentation & Cancellation**: Longer pieces may take several minutes or more, with the status showing completed segments. Click **取消** (_Cancel_) if you want to revise the text—your previously completed take remains available for playback and saving.
-- **Temporary Storage & RF64**: For book-length manuscripts, open the `.txt` file directly. EasyManbo buffers generated audio to temporary disk storage as it runs—about **230 MB per hour of audio**. If you export to the same drive, ensure enough free space for both the temporary cache and the final file. Recordings exceeding standard WAV size limits are saved automatically as **RF64**, which requires an RF64-compatible player or audio editor.
+- **Temporary Storage & RF64**: For book-length manuscripts, open the `.txt` file directly. Manbolize buffers generated audio to temporary disk storage as it runs—about **230 MB per hour of audio**. If you export to the same drive, ensure enough free space for both the temporary cache and the final file. Recordings exceeding standard WAV size limits are saved automatically as **RF64**, which requires an RF64-compatible player or audio editor.
 
 ---
 
@@ -83,8 +85,8 @@ See [API guide and whole-file example](docs/HTTP.md) for endpoint details and us
 - **How do I adjust speaking speed?**
   Use **朗读速度** (_Reading speed_) on the left panel to pick a value between **0.75 ×** and **1.50 ×**, then generate again. This adjusts tempo while preserving pitch. When working with unfamiliar names, numbers, or characters with multiple pronunciations (heteronyms), preview a short clip first.
 - **What if loading the voice fails?**
-  Make sure you extracted the entire `EasyManbo-Mambo.zip` archive (not just the executable), or reinstall to a fresh empty folder.
-- **Can I run EasyManbo without an Intel accelerator?**
+  Make sure you extracted the entire `Manbolize-Mambo.zip` archive (not just the executable), or reinstall to a fresh empty folder.
+- **Can I run Manbolize without an Intel accelerator?**
   Yes. Systems without compatible Intel accelerators will run synthesis on the CPU.
 
 ---

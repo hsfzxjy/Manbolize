@@ -93,11 +93,11 @@ def worker(root, folder, mode):
 
 
 TRIALS = {
-    "copy4": ("intel", {"EASYMANBO_KV_COPY": "1"}),
+    "copy4": ("intel", {"KV_COPY": "1"}),
     "move4": ("intel", {}),
-    "move2": ("intel", {"EASYMANBO_ORT_THREADS": "2"}),
-    "move6": ("intel", {"EASYMANBO_ORT_THREADS": "6"}),
-    "bind4": ("intel", {"EASYMANBO_ORT_BINDING": "1"}),
+    "move2": ("intel", {"ORT_THREADS": "2"}),
+    "move6": ("intel", {"ORT_THREADS": "6"}),
+    "bind4": ("intel", {"ORT_BINDING": "1"}),
     "cpu": ("cpu", {}),
     "gpu": ("gpu", {}),
     "npu": ("npu", {}),
@@ -107,6 +107,7 @@ TRIALS = {
 def compare(package, output, trials, repeats):
     output.mkdir(parents=True, exist_ok=False)
     totals = {trial: [] for trial in trials}
+    prefix = "MANBOLIZE_" if (package / "ManbolizeCore.dll").is_file() else "EASYMANBO_"
     with tempfile.TemporaryDirectory(dir=output) as scratch:
         stage = Path(scratch)
         for route in {TRIALS[trial][0] for trial in trials}:
@@ -120,12 +121,16 @@ def compare(package, output, trials, repeats):
                 mode, settings = TRIALS[trial]
                 folder = output / f"{trial}-{repeat + 1}"
                 folder.mkdir()
-                env = {k: v for k, v in os.environ.items() if not k.startswith("EASYMANBO_")}
+                env = {
+                    k: v
+                    for k, v in os.environ.items()
+                    if not k.startswith(("MANBOLIZE_", "EASYMANBO_"))
+                }
                 env.update(
-                    settings,
+                    {prefix + option: value for option, value in settings.items()},
                     PATH=str(Path(os.environ["WINDIR"]) / "System32"),
-                    EASYMANBO_PROFILE=str(folder / "stages.ndjson"),
                 )
+                env[prefix + "PROFILE"] = str(folder / "stages.ndjson")
                 subprocess.run(
                     [
                         sys.executable,

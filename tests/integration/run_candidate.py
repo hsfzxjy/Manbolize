@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import contextmanager
+import http.client
 import json
 import os
 import socket
@@ -32,8 +33,12 @@ def server(root, out, mode):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     start = time.perf_counter()
+    executable = root / "Manbolize.exe"
+    if not executable.is_file():
+        # Keep the retained pre-rebrand packages usable for paired benchmarks.
+        executable = root / "EasyManbo.exe"
     with subprocess.Popen(
-        [root / "EasyManbo.exe", "--serve", "--" + mode, "--port", str(port)],
+        [executable, "--serve", "--" + mode, "--port", str(port)],
         env=env,
         cwd=out,
         creationflags=subprocess.CREATE_NO_WINDOW,
@@ -63,6 +68,13 @@ def run(root, out, mode):
     before = snapshot(root)
     out.mkdir(parents=True, exist_ok=True)
     with server(root, out, mode) as (port, process, cold):
+        if (root / "Manbolize.exe").is_file():
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            try:
+                connection.request("GET", "/health")
+                assert connection.getresponse().getheader("Server") == "Manbolize"
+            finally:
+                connection.close()
         initial = json.loads(request(port, "GET", "/devices")[2])
         check(port, out, voice)
         for index, text in enumerate(["今天是2026年12月2日。", "欢迎使用 Intel 电脑。", "好！"]):

@@ -98,7 +98,7 @@ def check(exe, out, shots=False, long=False):
                     (
                         h
                         for h, _ in windows(proc.pid)
-                        if win32gui.GetWindowText(h) == "EasyManbo Studio"
+                        if win32gui.GetWindowText(h) == "曼波话 Studio"
                     ),
                     None,
                 )
@@ -148,6 +148,12 @@ def check(exe, out, shots=False, long=False):
                 u.PostMessageW(picker, 0x111, 1, u.GetDlgItem(picker, 1))
 
             js_wait("typeof state !== 'undefined' && has(flags.ready)")
+            assert js(
+                "document.title === '曼波话 Studio' && ui.identity.querySelector('img').naturalWidth > 0"
+            )
+            click("identity")
+            assert js("ui.about.open && ui.about.querySelector('img').naturalWidth > 0")
+            js("ui.about.close()")
             shot("01-idle")
             js(f"ui.port.value={api}")
             click("http")
@@ -156,7 +162,7 @@ def check(exe, out, shots=False, long=False):
             if shots:
                 # The separate native process must report a port conflict while Studio owns it.
                 other = subprocess.run(
-                    [exe.with_name("EasyManbo.exe"), "--serve", "--cpu", "--port", str(api)],
+                    [exe.with_name("Manbolize.exe"), "--serve", "--cpu", "--port", str(api)],
                     env=env,
                     cwd=out,
                     timeout=100,

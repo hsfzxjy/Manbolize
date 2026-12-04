@@ -1,4 +1,4 @@
-# EasyManbo contributor guide
+# Manbolize contributor guide
 
 Read the [milestone index](docs/milestones/README.md) and the milestone relevant to the task. Check Git status and recent commits before editing. On resumption, reconcile the milestone checkpoint with the current files and completed runs. Read the [product requirements](docs/PRODUCT.md) and the engineering guides relevant to your changes.
 

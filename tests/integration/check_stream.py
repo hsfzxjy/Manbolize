@@ -40,7 +40,10 @@ class State(c.Structure):
 
 
 def configure(root):
-    dll = c.CDLL(str(root / "EasyManboCore.dll"), winmode=0x100 | 0x800)
+    library = root / "ManbolizeCore.dll"
+    if not library.is_file():
+        library = root / "EasyManboCore.dll"
+    dll = c.CDLL(str(library), winmode=0x100 | 0x800)
     h, u, n, s = c.c_void_p, c.c_uint32, c.c_uint64, c.c_char_p
     signatures = {
         "create": (h, []),

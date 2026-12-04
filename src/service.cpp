@@ -30,6 +30,7 @@ struct Service::Impl {
     std::atomic_bool stopping{};
     std::thread thread;
     explicit Impl(Speech& s) : speech(s) {
+        server.set_default_headers({{"Server", "Manbolize"}});
         server.set_socket_options([](socket_t socket) {
             httplib::set_socket_opt(socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, 1);
         });

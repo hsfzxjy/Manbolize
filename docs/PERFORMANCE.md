@@ -5,12 +5,12 @@
 Use a pinned package, voice and runtime. Record source, graph and weight hashes, hardware, drivers, settings and seed when controllable. Compare the same real Mandarin text, speed and sampling settings. Include short and multi-segment inputs, polyphonic words, punctuation, dates, numerals and mixed Latin text. Keep calibration separate from holdout. Track each stage, first playable PCM and device position, full latency, real-time factor (elapsed/audio), failures, peak working set, download and installed sizes, and first-run cache growth. Separate fresh-process readiness from cached starts and record run count and variability. Identify actual device execution and fallbacks. Only report energy or device transfers from reliable instrumentation.
 
 ```powershell
-& $py -m benchmarks.benchmark dist/EasyManbo-Mambo artifacts/new-dual-routes --repeats 2
-& $py -m benchmarks.seeded_speech dist/EasyManbo-Mambo artifacts/new-dual-holdout --seeds 4177 --holdout
-& $py -m benchmarks.profile_routes dist/EasyManbo-Mambo artifacts/new-profile --trials move4 cpu gpu npu
+& $py -m benchmarks.benchmark dist/Manbolize-Mambo artifacts/new-dual-routes --repeats 2
+& $py -m benchmarks.seeded_speech dist/Manbolize-Mambo artifacts/new-dual-holdout --seeds 4177 --holdout
+& $py -m benchmarks.profile_routes dist/Manbolize-Mambo artifacts/new-profile --trials move4 cpu gpu npu
 ```
 
-The four-route script launches a fresh process per route with a System32-only PATH. Single-device cases omit the other plugin using temporary hardlinks. HTTP timings end after synthesis. For first audio and transport use the GUI and endpoint checks in [Build](BUILD.md#test-entry-points). For stage timings set `EASYMANBO_PROFILE` to an absolute NDJSON path, or use the seeded profiler. Compare copy, thread and I/O binding variants with `-DEASYMANBO_EXPERIMENTS=ON` and stage that build separately. Use `--trials copy4 move4 move2 move6` or `--trials move4 bind4`. Build distributions with `EASYMANBO_EXPERIMENTS=OFF`.
+The four-route script launches a fresh process per route with a System32-only PATH. Single-device cases omit the other plugin using temporary hardlinks. HTTP timings end after synthesis. For first audio and transport use the GUI and endpoint checks in [Build](BUILD.md#test-entry-points). For stage timings set `MANBOLIZE_PROFILE` to an absolute NDJSON path, or use the seeded profiler. Compare copy, thread and I/O binding variants with `-DMANBOLIZE_EXPERIMENTS=ON` and stage that build separately. Use `--trials copy4 move4 move2 move6` or `--trials move4 bind4`. Build distributions with `MANBOLIZE_EXPERIMENTS=OFF`.
 
 For plugin profiling set the package directory on PATH, then run `build/Release/StageGate.exe PACKAGE/voice CAPTURES` and `python -m benchmarks.profile_accelerators PACKAGE CAPTURES/0 OUTPUT.json`. Use a real input capture. The inference wall time includes synchronization and plugin-private transfers. The diagnostic does time host binding and output materialization separately.
 

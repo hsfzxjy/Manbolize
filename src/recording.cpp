@@ -15,7 +15,7 @@ std::filesystem::path unique_name(const std::filesystem::path& folder) {
     wchar_t name[40]{};
     if (FAILED(CoCreateGuid(&guid)) || !StringFromGUID2(guid, name, 40))
         throw std::runtime_error("无法创建临时文件名。");
-    return folder / (std::wstring(L"EasyManbo-") + name + L".tmp");
+    return folder / (std::wstring(L"Manbolize-") + name + L".tmp");
 }
 void seek(HANDLE handle, uint64_t offset) {
     LARGE_INTEGER pos;

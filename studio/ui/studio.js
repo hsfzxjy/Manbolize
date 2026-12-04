@@ -178,6 +178,7 @@ function selectProfile(path, intel) {
 function send(action, frame = 0) { return run("transport", { action, frame }); }
 
 ui.open.onclick = () => choose("manuscript", setFile);
+ui.identity.onclick = () => ui.about.showModal();
 ui["close-file"].onclick = () => setFile(null);
 ui.profile.onclick = () => choose("profile", path => selectProfile(path, ui.device.value === "intel"));
 ui.device.onchange = () => selectProfile(profile, ui.device.value === "intel");
@@ -216,7 +217,7 @@ ui.seek.addEventListener("keydown", event => {
   send(action.seek, Math.max(0, Math.min(state.available, frame)));
 });
 document.addEventListener("keydown", event => {
-  if (event.isComposing || event.repeat) return;
+  if (event.isComposing || event.repeat || ui.about.open) return;
   const key = event.key.toLowerCase();
   const button = event.ctrlKey ? { enter: ui.generate, o: ui.open, s: ui.export }[key] :
     key === " " && !event.target.closest("textarea,input,select,button") ? ui.play : null;

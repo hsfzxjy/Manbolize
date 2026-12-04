@@ -28,7 +28,7 @@ void Speech::load(bool intel, const std::filesystem::path& index) {
     try {
         auto start = Clock::now();
         wchar_t profile_path[32768];
-        auto length = GetEnvironmentVariableW(L"EASYMANBO_PROFILE", profile_path, 32768);
+        auto length = GetEnvironmentVariableW(L"MANBOLIZE_PROFILE", profile_path, 32768);
         if (length && length < 32768) profile.open(std::filesystem::path(profile_path), std::ios::app);
         enumerate(devices);
         namespace fs = std::filesystem;
@@ -89,9 +89,9 @@ void Speech::load(bool intel, const std::filesystem::path& index) {
 #ifdef EM_EXPERIMENTS
         wchar_t binding[3];
         config.session.enable_io_binding =
-            GetEnvironmentVariableW(L"EASYMANBO_ORT_BINDING", binding, 3) == 1 && binding[0] == L'1';
+            GetEnvironmentVariableW(L"MANBOLIZE_ORT_BINDING", binding, 3) == 1 && binding[0] == L'1';
         wchar_t threads[4];
-        if (GetEnvironmentVariableW(L"EASYMANBO_ORT_THREADS", threads, 4) == 1 && threads[0] >= L'1' &&
+        if (GetEnvironmentVariableW(L"MANBOLIZE_ORT_THREADS", threads, 4) == 1 && threads[0] >= L'1' &&
             threads[0] <= L'8')
             config.session.intra_op_threads = threads[0] - L'0';
 #endif

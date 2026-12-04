@@ -1,6 +1,6 @@
 {
   "identifier": "studio",
-  "description": "Local EasyManbo Studio workspace",
+  "description": "Local Manbolize Studio workspace",
   "windows": ["main"],
   "permissions": []
 }

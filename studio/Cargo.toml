@@ -1,11 +1,11 @@
 [package]
-name = "easy-manbo-studio"
+name = "manbolize-studio"
 version = "0.1.0"
 edition = "2021"
 publish = false
 
 [[bin]]
-name = "EasyManboStudio"
+name = "ManbolizeStudio"
 path = "src/main.rs"
 
 [build-dependencies]

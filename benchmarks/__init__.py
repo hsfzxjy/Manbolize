@@ -1,1 +1,1 @@
-"""EasyManbo performance and fidelity benchmarks."""
+"""Manbolize performance and fidelity benchmarks."""

@@ -21,7 +21,7 @@ $py = "$pwd/.venv/Scripts/python.exe"
 
 $ov = & $py -c "import pathlib,openvino;print(pathlib.Path(openvino.__file__).parent)"
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DOPENVINO_ROOT=$ov" "-DPython3_EXECUTABLE=$py"
-cmake --build build --config Release --target EasyManbo -j 4
+cmake --build build --config Release --target Manbolize -j 4
 cargo build --manifest-path studio/Cargo.toml --release --locked -j 4
 ```
 
@@ -33,12 +33,24 @@ Use a verified local pack at `artifacts/mambo-reference-voice` or follow [model 
 
 ```powershell
 $candidate = "artifacts/new-release"
-$package = "$candidate/EasyManbo-Mambo"
-& $py -m tools.packaging.stage --name EasyManbo-Mambo --voice artifacts/mambo-reference-voice --output-dir $candidate
+$package = "$candidate/Manbolize-Mambo"
+& $py -m tools.packaging.stage --name Manbolize-Mambo --voice artifacts/mambo-reference-voice --output-dir $candidate
 & $py -m tools.packaging.distribute $package
 ```
 
 Use a new stage. The same staged inventory supplies the offline, non-elevated NSIS installer and portable ZIP. Preserve the last verified distribution in `dist/` until the candidate passes. Setup requires an empty target. `--native-only` on the staging command can build a development fixture without Studio. Public voice distribution requires a separate rights check. See the [voice record](voices/mambo.txt).
+
+Setup registers one Start Menu folder and one Installed Apps entry per edition for the current user. The most recent installation of an edition owns those entries. Older directories can still be launched and uninstalled directly. The uninstaller leaves user-created files in place.
+
+## Regenerate the app icons
+
+The [vector master](../studio/ui/manbolize.svg) also supplies the Studio toolbar and the README logo. The Win32 and Studio executables and NSIS use the committed multi-size ICO. Studio also lists the 256 px PNG in its bundle configuration. The NSIS welcome and finish pages use the generated BMP. To regenerate the assets after editing the SVG, use Node and the pinned development-only renderer.
+
+```powershell
+npm install --prefix scratch/manbolize-brand-tools --save-exact --ignore-scripts @resvg/resvg-js@2.6.2
+node tools/build/brand_icons.cjs scratch/manbolize-brand-tools/node_modules/@resvg/resvg-js
+node tools/build/brand_icons.cjs scratch/manbolize-brand-tools/node_modules/@resvg/resvg-js --check
+```
 
 ## Test entry points
 
@@ -54,16 +66,16 @@ build/Release/CheckRecording.exe artifacts/recording-retest.wav
 
 Use a new WAV filename for each recording check. These probes cover bounded scheduler task history, RIFF/RF64 and exported bytes. The default native build does not package the probes.
 
-Package integration checks launch the actual executables with an available voice. Use fresh output paths. The GUI and installer checks need an interactive Windows desktop. Studio additionally needs WebView2 and the Python test packages below. Run interactive checks sequentially so their dialogs do not compete for focus.
+Package integration checks launch the actual executables with an available voice. Use fresh output paths. The GUI and installer checks need an interactive Windows desktop. The installer check installs and removes shell entries for its edition, so run it under a test account where those entries are absent. Studio needs WebView2. The Studio and installer checks use the Python test packages below. Run interactive checks sequentially so their dialogs do not compete for focus.
 
 ```powershell
 & $py -m pip install websocket-client==1.8.0 pywin32==306
 & $py -m tests.integration.run_candidate $package artifacts/api-cpu --mode cpu
 & $py -m tests.integration.run_candidate $package artifacts/api-intel --mode intel
-& $py -m tests.integration.check_gui "$package/EasyManbo.exe" --intel --out artifacts/native-retest.wav
+& $py -m tests.integration.check_gui "$package/Manbolize.exe" --intel --out artifacts/native-retest.wav
 & $py -m tests.integration.check_stream $package artifacts/stream-retest
-& $py -m tests.integration.check_studio "$package/EasyManboStudio.exe" artifacts/studio-retest --screenshots
-& $py -m tests.integration.check_install "$candidate/EasyManbo-Mambo-Setup.exe" "$candidate/EasyManbo-Mambo.zip"
+& $py -m tests.integration.check_studio "$package/ManbolizeStudio.exe" artifacts/studio-retest --screenshots
+& $py -m tests.integration.check_install "$candidate/Manbolize-Mambo-Setup.exe" "$candidate/Manbolize-Mambo.zip"
 ```
 
 | Entry point | Scope |

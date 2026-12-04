@@ -53,7 +53,7 @@ def package(stage, zip_only):
                 "/INPUTCHARSET",
                 "UTF8",
                 *(["/DMAMBO"] if voice == "mambo" else []),
-                *(["/DSTUDIO"] if (stage / "EasyManboStudio.exe").is_file() else []),
+                *(["/DSTUDIO"] if (stage / "ManbolizeStudio.exe").is_file() else []),
                 f"/DPACKAGE={stage}",
                 f"/DOWNED={dest}",
                 f"/DOUTPUT={setup}",

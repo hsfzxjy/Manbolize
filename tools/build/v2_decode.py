@@ -33,7 +33,7 @@ text = text.replace(
 text = text.replace(
     "    while (executions < options_.max_iterations) {",
     """#ifdef EM_EXPERIMENTS
-    const bool trial_copy = std::getenv("EASYMANBO_KV_COPY") != nullptr;
+    const bool trial_copy = std::getenv("MANBOLIZE_KV_COPY") != nullptr;
 #endif
     double prepare_ms = 0, model_ms = 0, state_ms = 0;
     auto now = std::chrono::steady_clock::now;

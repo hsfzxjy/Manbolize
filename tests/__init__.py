@@ -1,1 +1,1 @@
-"""EasyManbo regression and hardware checks."""
+"""Manbolize regression and hardware checks."""

@@ -1,6 +1,6 @@
 # Product requirements
 
-EasyManbo is a compact Windows 11 x64 application for turning Chinese text into local GPT-SoVITS speech. The initial voice is the [project-authorized Mambo profile](voices/mambo.txt). A creator should be able to open the app, paste or load a manuscript, generate, listen and save a recording without developer tools.
+Manbolize is a compact Windows 11 x64 application for turning Chinese text into local GPT-SoVITS speech. The initial voice is the [project-authorized Mambo profile](voices/mambo.txt). A creator should be able to open the app, paste or load a manuscript, generate, listen and save a recording without developer tools.
 
 - Prioritize correctness, voice fidelity and reliable installation. Demonstrate real Intel GPU and NPU execution on a Core Ultra-class PC while retaining CPU fallback. Optimize the complete distribution footprint, then latency, memory and usability. Count required dependencies and first-run caches.
 - Provide a responsive native-looking GUI with voice and device status, progress, cancellation, playback, WAV export and supported tempo settings. Provide a stable [loopback HTTP API](HTTP.md) sharing the GUI's loaded engine and synthesis slot.

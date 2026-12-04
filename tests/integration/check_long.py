@@ -14,7 +14,7 @@ MANUSCRIPT = "\n".join([PARAGRAPH] * 11 + ["傍晚，我们终于到了家。"])
 
 def wait_for_spools(out, ready, timeout, error):
     deadline = time.monotonic() + timeout
-    while not ready(list(out.glob("EasyManbo-*.tmp"))):
+    while not ready(list(out.glob("Manbolize-*.tmp"))):
         if time.monotonic() >= deadline:
             raise AssertionError(error)
         time.sleep(0.1)
@@ -22,7 +22,7 @@ def wait_for_spools(out, ready, timeout, error):
 
 def check_disconnect(root, out):
     out.mkdir(parents=True, exist_ok=True)
-    assert not list(out.glob("EasyManbo-*.tmp")), "Use a fresh output directory"
+    assert not list(out.glob("Manbolize-*.tmp")), "Use a fresh output directory"
     with server(root, out, "cpu") as (port, _, _):
         client = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
         try:
