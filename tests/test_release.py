@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 import zipfile
 
-from tools.packaging.github_release import MARKER, plan_release, publish
+from tools.packaging.github_release import MARKER, plan_release, publish, remote_asset
 from tools.packaging.identity import (
     BREAKPOINTS,
     SOURCE_LOCK,
@@ -235,30 +235,82 @@ class ReleaseTests(unittest.TestCase):
             unpack_voice(path, self.root / "output", {"asset": asset(VERSION, "voice.zip")})
         self.assertFalse((self.root / "output").exists())
 
-    def test_publication_stops_at_an_incomplete_draft(self):
+    def publication_fixture(self):
         releases = Releases()
         releases.add(VERSION, self.base, self.compat)
-        draft = dict(releases.rows[0], draft=True)
+        published = releases.rows[0]
+        draft = dict(
+            published,
+            draft=True,
+            assets=[
+                dict(
+                    row,
+                    browser_download_url=asset_url(
+                        REPO, "untagged-0123456789abcdef0123", row["name"]
+                    ),
+                )
+                for row in published["assets"]
+            ],
+        )
         assets = self.root / "assets"
         assets.mkdir()
-        metadata = self.root / "notes.md"
-        metadata.write_text(MARKER, encoding="utf-8")
+        notes = self.root / "notes.md"
+        notes.write_text(MARKER, encoding="utf-8")
         data = releases.data[VERSION]
         (assets / asset_name(VERSION, "release.json")).write_bytes(data)
         for item in json.loads(data)["assets"].values():
             (assets / item["name"]).write_bytes(b"asset")
+        return draft, assets, notes
+
+    def test_publication_accepts_temporary_draft_asset_urls(self):
+        draft, assets, notes = self.publication_fixture()
         client = Mock(repo=REPO)
-        client.releases.side_effect = [[], [dict(draft, assets=draft["assets"][1:])]]
+        client.releases.side_effect = [[], [draft]]
         with (
             patch("tools.packaging.github_release.git", return_value=self.base),
             patch("tools.packaging.github_release.subprocess.run") as gh,
         ):
-            with self.assertRaisesRegex(ValueError, "missing uploaded asset"):
-                publish(client, assets, metadata, VERSION, self.base)
-            self.assertEqual([c.args[0][2] for c in gh.call_args_list], ["create", "upload"])
+            publish(client, assets, notes, VERSION, self.base)
+            self.assertEqual(
+                [c.args[0][2] for c in gh.call_args_list], ["create", "upload", "edit"]
+            )
         client.api.assert_called_once_with(
             "git/refs", "-X", "POST", "-f", f"ref=refs/tags/{VERSION}", "-f", f"sha={self.base}"
         )
+
+    def test_publication_stops_at_an_invalid_draft(self):
+        draft, assets, notes = self.publication_fixture()
+        first, *rest = draft["assets"]
+        for rows, error in (
+            (rest, "missing uploaded asset"),
+            ([dict(first, state="starter"), *rest], "missing uploaded asset"),
+            ([dict(first, size=1), *rest], "size"),
+            ([dict(first, digest="sha256:" + "0" * 64), *rest], "SHA-256"),
+        ):
+            with self.subTest(error=error, rows=rows):
+                client = Mock(repo=REPO)
+                client.releases.side_effect = [[], [dict(draft, assets=rows)]]
+                with (
+                    patch("tools.packaging.github_release.git", return_value=self.base),
+                    patch("tools.packaging.github_release.subprocess.run") as gh,
+                ):
+                    with self.assertRaisesRegex(ValueError, error):
+                        publish(client, assets, notes, VERSION, self.base)
+                    self.assertEqual(
+                        [c.args[0][2] for c in gh.call_args_list], ["create", "upload"]
+                    )
+
+    def test_published_assets_require_canonical_urls(self):
+        releases = Releases()
+        voice = releases.add(VERSION, self.base, self.compat)
+        published = releases.rows[0]
+        expected = voice["asset"]
+        entry = remote_asset(published, expected["name"], expected)
+        entry["browser_download_url"] = asset_url(
+            REPO, "untagged-0123456789abcdef0123", expected["name"]
+        )
+        with self.assertRaisesRegex(ValueError, "download URL"):
+            remote_asset(published, expected["name"], expected)
 
 
 if __name__ == "__main__":
