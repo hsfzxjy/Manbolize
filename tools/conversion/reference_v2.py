@@ -19,6 +19,7 @@ CACHE = ROOT / ".cache"
 MODELS = CACHE / "models"
 SOURCE = CACHE / "reference-v2"
 REF = CACHE / "v2-export/prompt.wav"
+(CACHE / "tmp").mkdir(parents=True, exist_ok=True)
 os.environ.update(
     HF_HUB_OFFLINE="1",
     HF_HOME=str(CACHE / "hf"),
@@ -80,7 +81,6 @@ def run(native_front, *, reference=REF, checkpoints=None, out=None, captures=CAP
         == "a7e38f93f1ad8d263093ca26ce0dea3fb7080ea2"
     )
     torch.set_num_threads(4)
-    Path(tempfile.tempdir).mkdir(parents=True, exist_ok=True)
     out = out or ROOT / "artifacts" / ("reference-native-front" if native_front else "reference")
     out.mkdir(exist_ok=True)
     checkpoints = checkpoints or [MODELS / e[1] for e in FILES[:2]]

@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from tools.packaging.github_release import (
@@ -106,7 +107,8 @@ def build(plan, output, *, prepared=None):
         else:
             from tools.conversion.mambo import build_voice
 
-            build_voice(output / "model-work", voice, native)
+            with tempfile.TemporaryDirectory(prefix="model-work-", dir=output) as work:
+                build_voice(Path(work) / "conversion", voice, native)
         seal_voice(voice, plan)
     release = package(output, plan, voice, native, studio)
     (output / "notes.md").write_text(notes(plan, release), encoding="utf-8")
