@@ -18,6 +18,13 @@ BEGIN
         BEGIN
             VALUE "FileDescription", "Manbolize"
             VALUE "FileVersion", MANBOLIZE_VERSION
+#ifdef EM_CORE_BUILD
+            VALUE "InternalName", "ManbolizeCore"
+            VALUE "OriginalFilename", "ManbolizeCore.dll"
+#else
+            VALUE "InternalName", "Manbolize"
+            VALUE "OriginalFilename", "Manbolize.exe"
+#endif
             VALUE "ProductName", "Manbolize"
             VALUE "ProductVersion", MANBOLIZE_VERSION
         END

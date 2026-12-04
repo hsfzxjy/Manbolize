@@ -6,9 +6,10 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 import zipfile
 
-from tools.packaging.github_release import MARKER, plan_release
+from tools.packaging.github_release import MARKER, plan_release, publish
 from tools.packaging.identity import (
     BREAKPOINTS,
     SOURCE_LOCK,
@@ -233,6 +234,31 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             unpack_voice(path, self.root / "output", {"asset": asset(VERSION, "voice.zip")})
         self.assertFalse((self.root / "output").exists())
+
+    def test_publication_stops_at_an_incomplete_draft(self):
+        releases = Releases()
+        releases.add(VERSION, self.base, self.compat)
+        draft = dict(releases.rows[0], draft=True)
+        assets = self.root / "assets"
+        assets.mkdir()
+        metadata = self.root / "notes.md"
+        metadata.write_text(MARKER, encoding="utf-8")
+        data = releases.data[VERSION]
+        (assets / asset_name(VERSION, "release.json")).write_bytes(data)
+        for item in json.loads(data)["assets"].values():
+            (assets / item["name"]).write_bytes(b"asset")
+        client = Mock(repo=REPO)
+        client.releases.side_effect = [[], [dict(draft, assets=draft["assets"][1:])]]
+        with (
+            patch("tools.packaging.github_release.git", return_value=self.base),
+            patch("tools.packaging.github_release.subprocess.run") as gh,
+        ):
+            with self.assertRaisesRegex(ValueError, "missing uploaded asset"):
+                publish(client, assets, metadata, VERSION, self.base)
+            self.assertEqual([c.args[0][2] for c in gh.call_args_list], ["create", "upload"])
+        client.api.assert_called_once_with(
+            "git/refs", "-X", "POST", "-f", f"ref=refs/tags/{VERSION}", "-f", f"sha={self.base}"
+        )
 
 
 if __name__ == "__main__":

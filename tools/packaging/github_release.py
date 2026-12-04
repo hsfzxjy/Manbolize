@@ -96,6 +96,8 @@ def check_metadata(repo, data, version, commit):
         raise ValueError(f"{version} release metadata does not identify its source tag")
     voice = data["voice"]
     canonical_identity(voice)
+    if voice["schema_version"] != SCHEMA:
+        raise ValueError(f"{version} has an unsupported voice metadata schema")
     new_voice = voice["new_package"]
     if not isinstance(new_voice, bool) or new_voice != (voice["version"] == version):
         raise ValueError(f"{version} has an inconsistent voice reference")
@@ -288,9 +290,7 @@ def publish(client, assets, notes_path, version, commit):
     )
 
 
-def check_publication_rights():
-    # Approval pins the recorded grant and its declared inputs. It must be revisited
-    # when either changes, including on releases that ship a previously released voice.
+def approval_digest():
     from tools.packaging.stage import ROOT
 
     def text_digest(file):
@@ -298,7 +298,12 @@ def check_publication_rights():
 
     rights = text_digest("docs/voices/mambo.txt")
     inputs = text_digest("tools/conversion/mambo-inputs.json")
-    key = hashlib.sha256(f"{rights}:{inputs}".encode("ascii")).hexdigest()
+    return hashlib.sha256(f"{rights}:{inputs}".encode("ascii")).hexdigest()
+
+
+def check_publication_rights():
+    # Revisit the grant whenever the declared inputs or rights record change.
+    key = approval_digest()
     if os.getenv("MANBOLIZE_VOICE_RIGHTS_SHA256") != key:
         raise ValueError(
             "Public redistribution approval is required for the recorded voice inputs. "

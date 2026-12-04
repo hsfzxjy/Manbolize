@@ -31,26 +31,24 @@ sys.path.insert(0, str(SOURCE / "GPT_SoVITS"))
 tempfile.tempdir = str(CACHE / "tmp")
 
 
-def official_text():
+def official_text(work):
     from transformers import AutoModelForMaskedLM, AutoTokenizer
     from text.cleaner import clean_text
     from text import cleaned_text_to_sequence
     import torch
 
     models = MODELS / "chinese-roberta-wwm-ext-large"
-    work = CACHE / "reference-work"
     g2pw = work / "GPT_SoVITS/text/G2PWModel"
     tokenizer_dir = work / "GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large"
     tokenizer_dir.mkdir(exist_ok=True, parents=True)
     for name in ("config.json", "tokenizer.json"):
         shutil.copyfile(models / name, tokenizer_dir / name)
-    if not (g2pw / "g2pW.onnx").exists():
-        with zipfile.ZipFile(MODELS / "G2PWModel.zip") as z:
-            g2pw.mkdir(parents=True, exist_ok=True)
-            for entry in z.infolist():
-                if not entry.is_dir():
-                    with z.open(entry) as src, (g2pw / Path(entry.filename).name).open("wb") as dst:
-                        shutil.copyfileobj(src, dst)
+    with zipfile.ZipFile(MODELS / "G2PWModel.zip") as z:
+        g2pw.mkdir(parents=True, exist_ok=True)
+        for entry in z.infolist():
+            if not entry.is_dir():
+                with z.open(entry) as src, (g2pw / Path(entry.filename).name).open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
     os.chdir(work)
     tok = AutoTokenizer.from_pretrained(tokenizer_dir)
     bert = AutoModelForMaskedLM.from_pretrained(models).eval()
@@ -142,7 +140,7 @@ def run(native_front, *, reference=REF, checkpoints=None, out=None, captures=CAP
             list(native_codes.shape),
             flush=True,
         )
-        features = None if native_front else official_text()
+        features = None if native_front else official_text(out / "frontend")
         if features:
             prompt_text = reference.with_suffix(".txt").read_text(encoding="utf-8").strip()
             if prompt_text[-1] not in "，。？！,.?!~:：—…":

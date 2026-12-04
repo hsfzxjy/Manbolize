@@ -128,6 +128,8 @@ def check_updates(root):
 def check(assets, version, output):
     import winreg
 
+    from tests.integration.run_candidate import server
+
     key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Manbolize-Mambo"
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key):
@@ -162,6 +164,14 @@ def check(assets, version, output):
             ],
             check=True,
         )
+        live = output / "live"
+        live.mkdir()
+        update = assets / asset_name(version, "update.exe")
+        with server(target, live, "cpu"):
+            assert setup(update, target, check=False) == 2
+            assert read_json(target / "files.json") == profile
+            assert not (target / ".manbolize-transaction").exists()
+        print("PASS update refuses a running native process without changing files")
     finally:
         uninstall(target)
     check_updates(output / "fixtures")

@@ -189,12 +189,12 @@ function Install-Payload {
     foreach ($name in $prior.Keys) {
         $path = Safe-Path $Root $name
         if ($name -match '[.](exe|dll)$' -and [IO.File]::Exists($path)) {
-            try { [IO.File]::Open($path, 'Open', 'Read', 'None').Dispose() }
-            catch { throw "Close both Manbolize applications before continuing. File in use: $name" }
+            try { [IO.File]::Open($path, 'Open', 'ReadWrite', 'None').Dispose() }
+            catch { throw "Close both Manbolize applications and check write access. Cannot replace: $name" }
         }
     }
     foreach ($process in (Get-Process Manbolize,ManbolizeStudio -ErrorAction SilentlyContinue)) {
-        if ($process.Path -and [IO.Path]::GetDirectoryName($process.Path) -ieq $Root.TrimEnd('\')) {
+        if (!$process.Path -or [IO.Path]::GetDirectoryName($process.Path) -ieq $Root.TrimEnd('\')) {
             throw 'Close both Manbolize applications before continuing.'
         }
     }

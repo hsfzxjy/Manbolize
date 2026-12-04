@@ -97,7 +97,11 @@ Section
 !else
     !define MODE "setup"
 !endif
-    nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\install.ps1" -Root "$INSTDIR" -Payload "$PLUGINSDIR\payload" -Mode "${MODE}"'
+    ; The stock x86 NSIS stub needs native PowerShell to inspect x64 processes.
+    StrCpy $R0 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    IfFileExists "$R0" +2
+    StrCpy $R0 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+    nsExec::ExecToStack '"$R0" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\install.ps1" -Root "$INSTDIR" -Payload "$PLUGINSDIR\payload" -Mode "${MODE}"'
     Pop $0
     Pop $1
     ${If} $0 != "0"

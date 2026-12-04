@@ -4,6 +4,8 @@ Use the [Windows development environment](BUILD.md#prepare-and-build) from the r
 
 ## Rebuild Mambo
 
+Use the [CalVer release build](RELEASE.md#build-a-local-release-candidate) for the automated CPU-only rebuild with the pinned conversion dependencies. The commands below expose the intermediate steps and physical Intel validation.
+
 ```powershell
 & $py -m pip install transformers==4.41.1 librosa==0.10.2.post1 scipy==1.13.1 torchmetrics==1.5.2 einops==0.8.1 cn2an==0.5.23 pypinyin==0.53.0 jieba-fast==0.53 opencc-python-reimplemented==0.1.7
 & $py -m tools.conversion.reference_data

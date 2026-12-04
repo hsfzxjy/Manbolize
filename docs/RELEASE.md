@@ -58,6 +58,12 @@ Schema 1 release JSON exposes application `version` and `commit`, a `voice` obje
 
 Discovery needs visibility into draft releases and publication needs tag and release write access. The Windows build job has read access. Publication verifies the generated inventory, creates a tag for the frozen commit, uploads to a draft, compares the uploaded assets and publishes. Failed drafts and their tags reserve their versions. A subsequent run compares against the last published release and can retry the same candidate under a free version.
 
-For the first release, obtain and record public redistribution clearance for the complete voice, including the source checkpoints, derived weights and reference recording. Project-use authorization alone leaves public redistribution unresolved. Enable GitHub Actions and permit the workflow's `GITHUB_TOKEN` to create the CalVer tag and release under the repository and organization rules. Set the repository Actions variable `MANBOLIZE_VOICE_RIGHTS_SHA256` to the approval digest reported by the planning step after reviewing the input lock and rights record. The digest combines the SHA-256 of the rights text and input lock with LF line endings. Refresh approval when either changes.
+For the first release, obtain and record public redistribution clearance for the complete voice, including the source checkpoints, derived weights and reference recording. Project-use authorization alone leaves public redistribution unresolved. Enable GitHub Actions and permit the workflow's `GITHUB_TOKEN` to create the CalVer tag and release under the repository and organization rules. After reviewing the input lock and rights record, compute and set the repository Actions variable `MANBOLIZE_VOICE_RIGHTS_SHA256`.
+
+```powershell
+python -c 'from tools.packaging.github_release import approval_digest; print(approval_digest())'
+```
+
+The approval digest combines the SHA-256 of the rights text and input lock with LF line endings. Refresh approval when either changes.
 
 Once the workflow is on the default branch and approval is in place, open **Actions → Manbolize release → Run workflow** on that branch, or let the next schedule run it. Inspect the resulting tag, five assets and release notes. The [GitHub release API](https://docs.github.com/en/rest/releases/releases) describes draft visibility and the publication fields.
