@@ -1,39 +1,94 @@
-# EasyManbo · Read Mandarin aloud with Mambo
+# EasyManbo · Mandarin TTS with Mambo
 
 [中文指南](README.md)
 
-Paste a line of dialogue or open a whole manuscript. EasyManbo reads it in the Mambo voice and lets you save the result as a WAV. The voice and models come with the app, so you can record offline.
+**EasyManbo** is an offline Mandarin Chinese text-to-speech (TTS) desktop app powered by the Mambo voice. Whether you need a quick voiceover line or a full-length narration, you can generate speech locally and export the result as a WAV file—no internet connection required, with voice checkpoints and models bundled right in the app.
+
+EasyManbo ships with two desktop interfaces and a built-in local HTTP API:
+
+- **EasyManbo Studio** (`EasyManboStudio.exe`): A modern UI featuring an interactive waveform to scrub through generated audio.
+- **Classic Window** (`EasyManbo.exe`): A lightweight traditional interface that runs without WebView2.
 
 ![EasyManbo Studio playing speech while it generates the next segment](docs/studio.png)
 
-## Make your first recording
+## Features
 
-1. Open **EasyManbo-Mambo-Setup.exe** in the supplied `dist` folder. Choose an empty folder and launch Studio from the last installer screen. Both interfaces fit in about **953 MB** on 64-bit Windows 11. A standard user account is enough.
-2. The controls are in Chinese. Wait for **曼波 Mambo** under the voice settings and **就绪** (ready) in the status area. Paste **清晨，我推开窗，河边的雾已经散了。** in the editor. It means “I opened the window early in the morning. The mist by the river had cleared.”
-3. Leave the speed at **1.00 ×** and click **生成语音** (generate). Playback begins as audio becomes available. Use **暂停** (pause), **继续** (resume) and **停止** (stop) to control listening. In Studio, click the waveform to seek anywhere in the available audio. For a more leisurely reading, choose **0.90 ×** and generate again.
-4. After generation finishes, click **导出 WAV** in Studio or **保存 WAV** in the classic window. Save any take you want to keep before closing the app or generating a new one.
+- **Fully Offline & Self-Contained**: Voice models and runtime dependencies are bundled with the app. Supports Intel accelerators and falls back smoothly to CPU-only synthesis.
+- **Play While Generating**: Playback starts as soon as the first audio segment is ready, with pause, resume, stop, and waveform seeking (in Studio).
+- **Automatic Long-Form Segmentation**: Splits long manuscripts at sentence and phrase boundaries, tracks progress by segment, and merges everything into a single recording (automatically using RF64 when exceeding standard WAV size limits).
+- **Tempo Control Without Pitch Shift**: Adjust reading speed from **0.75× to 1.50×** while preserving natural pitch.
+- **Local HTTP API**: Expose a local endpoint (`127.0.0.1:9880`) so other apps or scripts on your PC can synthesize speech using Mambo.
 
-Launch `EasyManboStudio.exe` for Studio or `EasyManbo.exe` for the classic window. If you accepted the default location, paste `%LOCALAPPDATA%\EasyManbo\Mambo` into the File Explorer address bar. Studio uses Microsoft Edge WebView2, included on ordinary Windows 11 installations. If it is missing, open the classic window or install the **Evergreen Standalone Installer** from Microsoft. [WebView2 downloads](https://developer.microsoft.com/microsoft-edge/webview2/#download-section)
+---
 
-## Read a longer piece
+## Installation & Requirements
 
-Paste the whole piece into the editor, or click **打开文稿…** (open manuscript) and choose a **UTF-8 .txt file**. In Windows Notepad, you can select UTF-8 under **Save as**. When you open a file, the editor shows its path. Click **返回编辑** (back to editor) to return to the draft you were typing.
+### System Requirements
 
-Click **生成语音** once. EasyManbo splits the text at sentence and phrase boundaries, reads it in order and joins the audio into one recording. The status shows how many segments have finished. A long piece can take several minutes or more. Click **取消** (cancel) if you want to revise it. Your previous completed take stays available after cancellation.
+- **OS**: 64-bit Windows 11 (standard user account; no administrator privileges required).
+- **WebView2 (for Studio)**: Studio relies on Microsoft Edge WebView2, which is included on most Windows 11 systems. If it is missing, use the Classic Window (`EasyManbo.exe`) or install the **Evergreen Standalone Installer** from [Microsoft WebView2 Downloads](https://developer.microsoft.com/microsoft-edge/webview2/#download-section).
+- **Hardware**: Supports compatible Intel accelerators as well as standard CPU execution.
+- **Disk Space**: Both interfaces together require approximately **953 MB**.
 
-For a book-length manuscript, open the text file directly. EasyManbo writes the audio to temporary storage as it works. One hour of sound takes about **230 MB**. If you save to the same drive, allow space for both the temporary recording and the exported copy. Recordings that outgrow standard WAV use RF64 and need an RF64-compatible player or editor.
+### Setup Options
 
-## Everyday questions
+Choose either the installer or the portable archive from the `dist` folder:
 
-| What would you like to do? | How |
-| --- | --- |
-| Use the portable edition | Fully extract **EasyManbo-Mambo.zip**, then run either executable. Keep the extracted files together. |
-| Change the pace | Use **朗读速度** on the left. Choose from **0.75 × to 1.50 ×** and generate again. This changes the tempo while preserving pitch. Preview unfamiliar names, dates and words with more than one reading before saving a final take. |
-| Recover from a voice-loading error | Extract the entire ZIP again or install a fresh copy in an empty folder. The app can also use the CPU on systems without compatible Intel accelerators. |
-| Update or remove EasyManbo | Install the new version in a different empty folder. To remove an installed copy, run its `Uninstall.exe`. For the portable edition, move your recordings somewhere safe before deleting the folder. |
+- **Installer (Recommended)**: Run `EasyManbo-Mambo-Setup.exe`, pick an empty destination folder (default: `%LOCALAPPDATA%\EasyManbo\Mambo`), and optionally launch Studio from the final setup screen. You can open `EasyManboStudio.exe` or `EasyManbo.exe` from the install directory afterward.
+- **Portable Edition**: Fully extract `EasyManbo-Mambo.zip` to a folder while keeping all extracted files together, then run either `EasyManboStudio.exe` or `EasyManbo.exe`.
 
-## Connect another app
+### Updating & Uninstalling
 
-Start **本地 HTTP** in Studio or turn on **本地 HTTP 服务** in the classic window to let another app on this PC use Mambo at `127.0.0.1:9880`. The API and its window share one engine and read one manuscript at a time. Each open interface loads its own engine, and each service needs its own port. Closing its window stops that service. [API guide and whole-file example](docs/HTTP.md)
+- **Update**: Install or extract the new version into a separate empty folder.
+- **Uninstall**: Run `Uninstall.exe` inside the installation directory for the installer edition. For the portable edition, move any saved recordings out of the folder before deleting it.
 
-The project owner authorized the Mambo checkpoints and reference recording for this project. Check the relevant rights before redistributing the voice. [Voice source and scope of use](docs/voices/mambo.txt)
+---
+
+## Quick Start
+
+> **Note:** The application UI is in Chinese. English translations for each label are provided below.
+
+1. Launch **EasyManbo Studio** or the **Classic Window**. Wait until the voice setting shows **曼波 Mambo** and the status reads **就绪** (_Ready_).
+2. Paste the following sample sentence into the text editor:
+   > 清晨，我推开窗，河边的雾已经散了。
+   > _(“I opened the window early in the morning. The mist by the river had cleared.”)_
+3. Keep the speed at **1.00 ×** (or choose **0.90 ×** for a slower, more relaxed pace) and click **生成语音** (_Generate_).
+4. Playback starts as soon as the first segment finishes generating. Use **暂停** (_Pause_), **继续** (_Resume_), and **停止** (_Stop_) to control playback, or click anywhere along the generated waveform in Studio to seek.
+5. Once generation completes, click **导出 WAV** (_Export WAV_) in Studio or **保存 WAV** (_Save WAV_) in the Classic Window. Be sure to save any take you want to keep before generating a new one or closing the app.
+
+---
+
+## Long-Form Reading
+
+- **Opening Text Files**: Paste text directly, or click **打开文稿…** (_Open manuscript_) to load a **UTF-8 `.txt` file** (in Windows Notepad, select UTF-8 under _Save as_). The editor displays the loaded file path; click **返回编辑** (_Back to editor_) anytime to return to your previous typed draft.
+- **Segmentation & Cancellation**: Longer pieces may take several minutes or more, with the status showing completed segments. Click **取消** (_Cancel_) if you want to revise the text—your previously completed take remains available for playback and saving.
+- **Temporary Storage & RF64**: For book-length manuscripts, open the `.txt` file directly. EasyManbo buffers generated audio to temporary disk storage as it runs—about **230 MB per hour of audio**. If you export to the same drive, ensure enough free space for both the temporary cache and the final file. Recordings exceeding standard WAV size limits are saved automatically as **RF64**, which requires an RF64-compatible player or audio editor.
+
+---
+
+## Local HTTP API
+
+To let another local application call Mambo, enable **本地 HTTP** (_Local HTTP_) in Studio or **本地 HTTP 服务** (_Local HTTP service_) in the Classic Window. Local clients can then connect via `127.0.0.1:9880`.
+
+- Each open window loads its own independent engine and processes one manuscript at a time alongside its API endpoint.
+- If you run the API from both interfaces simultaneously, assign a different port to each.
+- Closing a window automatically stops its HTTP service.
+
+See [API guide and whole-file example](docs/HTTP.md) for endpoint details and usage examples.
+
+---
+
+## FAQ
+
+- **How do I adjust speaking speed?**
+  Use **朗读速度** (_Reading speed_) on the left panel to pick a value between **0.75 ×** and **1.50 ×**, then generate again. This adjusts tempo while preserving pitch. When working with unfamiliar names, numbers, or characters with multiple pronunciations (heteronyms), preview a short clip first.
+- **What if loading the voice fails?**
+  Make sure you extracted the entire `EasyManbo-Mambo.zip` archive (not just the executable), or reinstall to a fresh empty folder.
+- **Can I run EasyManbo without an Intel accelerator?**
+  Yes. Systems without compatible Intel accelerators will run synthesis on the CPU.
+
+---
+
+## Voice License & Attribution
+
+The Mambo model checkpoints and reference recording are included with authorization from the project owner. Please verify the applicable rights before redistributing the voice. See [Voice source and scope of use](docs/voices/mambo.txt) for details.
