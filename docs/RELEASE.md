@@ -58,6 +58,8 @@ Schema 1 release JSON exposes application `version` and `commit`, a `voice` obje
 
 Discovery needs visibility into draft releases and publication needs tag and release write access. The Windows build job has read access. Publication verifies the generated inventory, creates a tag for the frozen commit, uploads to a draft, compares the uploaded assets and publishes. Failed drafts and their tags reserve their versions. A subsequent run compares against the last published release and can retry the same candidate under a free version.
 
+GitHub can give a draft's assets temporary `untagged-…` download URLs. The publisher checks the draft's filenames, upload state, sizes and available SHA-256 digests. The release JSON uses the final CalVer download URLs, which the workflow checks when loading a published release. After a publish code fix, start a new workflow run on the fixed commit. A rerun of an old job uses its original commit and version.
+
 For the first release, obtain and record public redistribution clearance for the complete voice, including the source checkpoints, derived weights and reference recording. Project-use authorization alone leaves public redistribution unresolved. Enable GitHub Actions and permit the workflow's `GITHUB_TOKEN` to create the CalVer tag and release under the repository and organization rules. After reviewing the input lock and rights record, compute and set the repository Actions variable `MANBOLIZE_VOICE_RIGHTS_SHA256`.
 
 ```powershell

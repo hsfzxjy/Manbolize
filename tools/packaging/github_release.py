@@ -71,12 +71,14 @@ def remote_asset(release, name, expected=None):
     if len(entries) != 1 or entries[0]["state"] != "uploaded":
         raise ValueError(f"{release['tag_name']} is missing uploaded asset {name}")
     entry = entries[0]
-    if expected and (
-        entry["size"] != expected["size"]
-        or entry["browser_download_url"] != expected["url"]
-        or entry.get("digest") not in (None, "sha256:" + expected["sha256"])
-    ):
-        raise ValueError(f"Published GitHub asset disagrees with metadata: {name}")
+    if expected is not None:
+        if entry["size"] != expected["size"]:
+            raise ValueError(f"GitHub asset size disagrees with metadata: {name}")
+        if entry.get("digest") not in (None, "sha256:" + expected["sha256"]):
+            raise ValueError(f"GitHub asset SHA-256 disagrees with metadata: {name}")
+        # GitHub can assign draft assets temporary untagged URLs until publication.
+        if not release["draft"] and entry["browser_download_url"] != expected["url"]:
+            raise ValueError(f"GitHub asset download URL disagrees with metadata: {name}")
     return entry
 
 
