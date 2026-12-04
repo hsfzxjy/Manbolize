@@ -29,7 +29,9 @@ CMake builds the native engine and application from `src/` and pinned dependenci
 
 Use a verified local pack at `artifacts/mambo-reference-voice` or follow [model preparation](MAMBO.md) to produce one. Weights, graph inputs and reference sources are pinned by revision and digest. Downloads retain partial files for retry.
 
-## Build the distribution
+## Build a development distribution
+
+For CalVer installers, updates and voice assets, use [Release engineering](RELEASE.md). These commands stage an ordinary development build.
 
 ```powershell
 $candidate = "artifacts/new-release"

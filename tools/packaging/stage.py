@@ -4,10 +4,10 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
+import os
 import shutil
+import subprocess
 from pathlib import Path
-
-import openvino
 
 from tools.packaging.studio_notices import write_notice
 
@@ -19,50 +19,92 @@ DLLS = [
     "openvino_intel_gpu_plugin.dll",
     "openvino_intel_npu_plugin.dll",
 ]
+NATIVE = ROOT / "build/Release"
+STUDIO = ROOT / "studio/target/release/ManbolizeStudio.exe"
 
 
-def stage(dest, voice, encoder=None, native_only=False):
-    dest.mkdir(parents=True, exist_ok=False)
-    notices = dest / "licenses"
-    notices.mkdir()
-    shutil.copytree(voice, dest / "voice")
-    manifest = dest / "voice/manifest.json"
+def digest(file):
+    with file.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def inventory(root):
+    return {
+        f.relative_to(root).as_posix(): [f.stat().st_size, digest(f)]
+        for f in sorted(root.rglob("*"))
+        if f.is_file()
+    }
+
+
+def write_json(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def find_crt():
+    vswhere = (
+        Path(os.environ["ProgramFiles(x86)"]) / "Microsoft Visual Studio/Installer/vswhere.exe"
+    )
+    installations = subprocess.check_output(
+        [vswhere, "-products", "*", "-version", "[17.0,18.0)", "-property", "installationPath"],
+        text=True,
+    ).splitlines()
+    for root in installations:
+        choices = sorted(Path(root).glob("VC/Redist/MSVC/14.44.*/x64/Microsoft.VC143.CRT"))
+        if choices:
+            return choices[-1]
+    raise FileNotFoundError("Install the Visual Studio 2022 v143 (14.44) x64 redistributable tools")
+
+
+def complete_voice(voice, encoder=None):
+    manifest = voice / "manifest.json"
     spec = json.loads(manifest.read_text(encoding="utf-8"))
     for role, file in [
         ("english_cmu_dict", "cmudict.bin"),
         ("english_pos_tagger", "pos_tagger.bin"),
         ("english_g2p_model", "english_g2p.bin"),
     ]:
-        target = dest / "voice/models" / file
+        target = voice / "models" / file
         shutil.copy2(ROOT / ".cache/genie/third_party/english" / file, target)
         spec["models"].append(
             dict(
                 role=role,
                 file="models/" + file,
-                sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
+                sha256=digest(target),
             )
         )
     if encoder:
-        target = dest / "voice/models/roberta.onnx"
+        target = voice / "models/roberta.onnx"
         shutil.copy2(encoder, target)
         with target.open("rb") as stream:
             next(x for x in spec["models"] if x["role"] == "roberta")["sha256"] = (
                 hashlib.file_digest(stream, "sha256").hexdigest()
             )
-    manifest.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
+    write_json(manifest, spec)
+
+
+def stage(
+    dest, voice, encoder=None, native_only=False, *, native=NATIVE, studio=STUDIO, sealed=False
+):
+    import openvino
+
+    dest.mkdir(parents=True, exist_ok=False)
+    notices = dest / "licenses"
+    notices.mkdir()
+    shutil.copytree(voice, dest / "voice")
+    if not sealed:
+        complete_voice(dest / "voice", encoder)
+    spec = json.loads((voice / "manifest.json").read_text(encoding="utf-8"))
     for name in ("Manbolize.exe", "ManbolizeCore.dll"):
-        shutil.copy2(ROOT / "build/Release" / name, dest)
+        shutil.copy2(native / name, dest)
     if not native_only:
-        shutil.copy2(ROOT / "studio/target/release/ManbolizeStudio.exe", dest)
+        shutil.copy2(studio, dest)
         write_notice(notices / "Studio-dependencies.txt")
     shutil.copy2(ROOT / ".cache/ort/runtimes/win-x64/native/onnxruntime.dll", dest)
     libs = Path(openvino.__file__).parent / "libs"
     for dll in DLLS:
         shutil.copy2(libs / dll, dest)
     # Redistributable app-local CRT from Visual Studio, for machines without developer tools.
-    crt = Path(
-        "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Redist/MSVC/14.44.35112/x64/Microsoft.VC143.CRT"
-    )
+    crt = find_crt()
     for name in [
         "msvcp140.dll",
         "msvcp140_1.dll",
@@ -74,6 +116,7 @@ def stage(dest, voice, encoder=None, native_only=False):
     ]:
         shutil.copy2(crt / name, dest)
     for path, name in [
+        ("LICENSE", "Manbolize-LICENSE.txt"),
         (".cache/genie/third_party/english/LICENSE", "English-G2P-LICENSE.txt"),
         (".cache/reference/LICENSE", "GPT-SoVITS-MIT.txt"),
         (".cache/genie/LICENSE", "genie-MIT.txt"),
@@ -106,15 +149,7 @@ def stage(dest, voice, encoder=None, native_only=False):
             target = dest / relative
             target.parent.mkdir(exist_ok=True, parents=True)
             shutil.copy2(ROOT / relative, target)
-    rows = {}
-    for f in sorted(dest.rglob("*")):
-        if f.is_file():
-            with f.open("rb") as stream:
-                rows[f.relative_to(dest).as_posix()] = [
-                    f.stat().st_size,
-                    hashlib.file_digest(stream, "sha256").hexdigest(),
-                ]
-    (dest / "files.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    write_json(dest / "files.json", inventory(dest))
     print(dest, sum(p.stat().st_size for p in dest.rglob("*") if p.is_file()))
 
 

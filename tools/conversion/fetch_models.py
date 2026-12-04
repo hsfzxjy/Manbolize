@@ -7,9 +7,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from tools.conversion.inputs import MAMBO
+
 ROOT = Path(__file__).resolve().parents[2]
 BASE = "lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5"
-GENIE = "High-Logic/Genie/resolve/52b17272e0b7032415e85ad37b551db2386b1810"
 FILES = [
     (
         BASE,
@@ -21,26 +22,7 @@ FILES = [
         "gsv-v2final-pretrained/s2G2333k.pth",
         "924fdccaa3c574bf139c25c9759aa1ed3b3f99e19a7c529ee996c2bc17663695",
     ),
-    (
-        GENIE,
-        "GenieData/chinese-hubert-base/chinese-hubert-base.onnx",
-        "f517f4270ed864fd84594662838c581b63ff4178f73572882e3737c4dacd68ac",
-    ),
-    (
-        GENIE,
-        "GenieData/chinese-hubert-base/chinese-hubert-base_weights_fp16.bin",
-        "83abf6483f49d51fa4da5634c7131a2670f01da96b94263cafdb564d24e92cea",
-    ),
-    (
-        GENIE,
-        "GenieData(Optional)/RoBERTa/RoBERTa.onnx",
-        "a1903ece48e4f119e8b12cf38429999f81c043eaba8978508ddf5964409cb392",
-    ),
-    (
-        GENIE,
-        "GenieData(Optional)/RoBERTa/roberta_tokenizer/vocab.txt",
-        "ca4f9781030019ab9b253c6dcb8c7878b6dc87a5",
-    ),
+    *MAMBO["runtime_inputs"],
 ]
 
 

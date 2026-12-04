@@ -16,8 +16,10 @@ BASE = ROOT / "artifacts/formant"
 FIXED = ROOT / "artifacts/formant-fixed"
 
 
-def freeze(base=BASE, fixed=FIXED, capture=ROOT / "artifacts/conditioning"):
-    subprocess.run([ROOT / "build/Release/FreezeVoice.exe", base, capture], check=True)
+def freeze(
+    base=BASE, fixed=FIXED, capture=ROOT / "artifacts/conditioning", native=ROOT / "build/Release"
+):
+    subprocess.run([native / "FreezeVoice.exe", base, capture], check=True)
     x = np.fromfile(capture / "hubert-input.f32", dtype="<f4").reshape(1, -1)
     y = np.fromfile(capture / "hubert-output.f32", dtype="<f4").reshape(1, 768, -1)
     if not np.isfinite(y).all() or y.std() == 0:

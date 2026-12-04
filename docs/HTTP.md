@@ -29,7 +29,7 @@ Keep the connection open until generation finishes. The engine checks each segme
 
 | Method and path | Result |
 | --- | --- |
-| GET /health | 200 when ready, otherwise 503 |
+| GET /health | 200 when ready, otherwise 503. JSON contains `status` and the application `version`. |
 | GET /v1/models | OpenAI-style list with model IDs |
 | GET /v1/voices | Installed voice ID, display label and availability |
 | GET /devices | OpenVINO device inventory, completed RoBERTa NPU and semantic-encoder GPU call counters, CPU-only request count and last recorded fallback reason |

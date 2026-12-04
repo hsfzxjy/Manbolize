@@ -1,0 +1,89 @@
+{
+  "mambo_release": {
+    "url": "https://github.com/Tsukimisaka/MamboTTS/releases/download/v1.2.1/MamboTTS-v1.2.1-full.zip",
+    "asset_id": 544207515,
+    "sha256": "8c4e67356a34a347628deeb99680db16ab5daf8f3321cf6e4cd97ebbcdd8bbe3",
+    "files": {
+      "manbo-e10.ckpt": "426ac73fe84a8597f60254fe915830f0c3e2412ee41df9d09899911b08911df4",
+      "manbo_e8_s168.pth": "80668f169f2c12912adcbbaf5476591b1bff2e35a7f72bc05822baaec1b88073",
+      "refer.wav": "8e9c9363e3abc02486012b3c889dc73540aebf044019de4426266c19099658c3"
+    },
+    "transcript": "大家好，欢迎来到我的频道，今天给大家分享一个有趣的内容"
+  },
+  "source_revisions": [
+    [
+      "genie",
+      "Linductor-alkaid/genie-tts-native",
+      "f13a491f9307da258c1471237addd184dcf7254f"
+    ],
+    [
+      "converter",
+      "High-Logic/Genie-TTS",
+      "276da5c73bfa7aee58a3da1f2f785c53adf43979"
+    ],
+    [
+      "reference-v2",
+      "RVC-Boss/GPT-SoVITS",
+      "a7e38f93f1ad8d263093ca26ce0dea3fb7080ea2"
+    ]
+  ],
+  "runtime_inputs": [
+    [
+      "High-Logic/Genie/resolve/52b17272e0b7032415e85ad37b551db2386b1810",
+      "GenieData/chinese-hubert-base/chinese-hubert-base.onnx",
+      "f517f4270ed864fd84594662838c581b63ff4178f73572882e3737c4dacd68ac"
+    ],
+    [
+      "High-Logic/Genie/resolve/52b17272e0b7032415e85ad37b551db2386b1810",
+      "GenieData/chinese-hubert-base/chinese-hubert-base_weights_fp16.bin",
+      "83abf6483f49d51fa4da5634c7131a2670f01da96b94263cafdb564d24e92cea"
+    ],
+    [
+      "High-Logic/Genie/resolve/52b17272e0b7032415e85ad37b551db2386b1810",
+      "GenieData(Optional)/RoBERTa/RoBERTa.onnx",
+      "a1903ece48e4f119e8b12cf38429999f81c043eaba8978508ddf5964409cb392"
+    ],
+    [
+      "High-Logic/Genie/resolve/52b17272e0b7032415e85ad37b551db2386b1810",
+      "GenieData(Optional)/RoBERTa/roberta_tokenizer/vocab.txt",
+      "45bbac6b341c319adc98a532532882e91a9cefc0329aa57bac9ae761c27b291c"
+    ]
+  ],
+  "reference_inputs": [
+    [
+      "lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5",
+      "chinese-hubert-base/config.json",
+      "c3e5060a1277e0f078cc6be9da4528a605dba6ece93018981fe2c820e5c7b103"
+    ],
+    [
+      "lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5",
+      "chinese-hubert-base/preprocessor_config.json",
+      "dcd684124d06722947939d41ea6ae58dbf10968c60a11a29f23ddc602c64a29b"
+    ],
+    [
+      "lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5",
+      "chinese-hubert-base/pytorch_model.bin",
+      "24164f129c66499d1346e2aa55f183250c223161ec2770c0da3d3b08cf432d3c"
+    ],
+    [
+      "lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5",
+      "chinese-roberta-wwm-ext-large/config.json",
+      "3d57de2fd7e80d0e5c8ff194f0bbb6baa10df7e43fc262a0cc71298a78b0a3e5"
+    ],
+    [
+      "lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5",
+      "chinese-roberta-wwm-ext-large/tokenizer.json",
+      "173796956820ea27bd14f76bf28162607ff4254807e2948253eb5b46f5bb643b"
+    ],
+    [
+      "lj1995/GPT-SoVITS/resolve/8f8857563c040d542de108a2c18b0425abd6c9c5",
+      "chinese-roberta-wwm-ext-large/pytorch_model.bin",
+      "e53a693acc59ace251d143d068096ae0d7b79e4b1b503fa84c9dcf576448c1d8"
+    ],
+    [
+      "XXXXRT/GPT-SoVITS-Pretrained/resolve/0c47645e02a7bc3688d7b263b0042c81e3cd82cd",
+      "G2PWModel.zip",
+      "46292be0374a49308069233cd5c147ae4c41806558e4781a2467a31a4d8099da"
+    ]
+  ]
+}

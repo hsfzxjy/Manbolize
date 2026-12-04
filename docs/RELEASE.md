@@ -1,0 +1,63 @@
+# Release engineering
+
+Manbolize distributes two layers. Application files include Classic, Studio, the shared native library, the loopback service, bundled runtimes and documentation. The complete `voice/` tree carries the graphs, weights, dictionaries, reference and voice identity. Setup and portable releases use one compiled application and the same selected voice. Studio requires Windows Evergreen WebView2. Intel device drivers remain system prerequisites for acceleration.
+
+## Build a local release candidate
+
+Use a clean Windows x64 checkout with Visual Studio 2022 and its x64 C++ and Windows SDK components, CMake, Git, curl, Python 3.12.10 and Rust 1.100.0 for MSVC. The packager discovers the VS 17.x installation with `vswhere` and uses its v143 app-local CRT in the 14.44 family. Pinned dependency versions and the PyTorch CPU wheel are in [the app requirements](../tools/build/requirements-app.txt) and [voice requirements](../tools/build/requirements-voice.txt). FFmpeg 9.1 and NSIS 3.13 are acquired and checked by the build. Keep free disk space for the sources, conversion intermediates, build outputs and packages.
+
+```powershell
+py -3.12 -m venv .venv
+$py = '.venv/Scripts/python.exe'
+& $py -m pip install -r tools/build/requirements-app.txt -r tools/build/requirements-voice.txt
+& $py -m unittest tests.test_release
+& $py -m tools.packaging.release local v2026-12-04-00 scratch/local-release
+```
+
+The output directory must be new. Use `--prepared-voice artifacts/mambo-reference-voice` for a local candidate using a verified pre-staging pack. The official path either regenerates voice from pinned originals or downloads and verifies the published ZIP. A saved official plan can be built locally with `python -m tools.packaging.release build PLAN.json OUTPUT`. Compatible reuse through GitHub CLI requires access to the repository. Verify and extract an already downloaded archive with `python -m tools.packaging.release unpack-voice RELEASE.json VOICE.zip OUTPUT/voice`.
+
+The [Mambo input lock](../tools/conversion/mambo-inputs.json) records the v1.2.1 Mambo checkpoints, reference and transcript from Tsukimisaka/MamboTTS, the pinned Genie ONNX inputs, GPT-SoVITS CPU reference weights and g2pW, and the template, oracle and dictionary source revisions. The [voice record](voices/mambo.txt) and [runtime notices](notices/Voice-and-runtime.txt) track code, model and recording provenance separately. [Model preparation](MAMBO.md) documents the graph transformations and physical accelerator gates. The release path captures native CPU tensors, compares against the upstream CPU reference, specializes the same graphs and runs final real-Mandarin parity checks. Releases retain the conservative encoder and the existing packed FP16 and sampler configuration.
+
+The official workflow pins the source, model resources, Actions, conversion packages, Rust compiler and Cargo dependencies. The hosted Windows image, SDK and redistributable servicing versions can change. Validation compares payload integrity and inference behavior. Build processes use a fresh stage and may produce different binary or archive bytes on different hosts.
+
+## Version and compatibility
+
+The public version is `vYYYY-MM-DD-NN`, with a UTC date and a two-digit sequence from `00` through `99`. Classic and Studio show it in About. The shared service includes it in `GET /health`, and Setup records it in Windows Installed Apps. Tauri tooling uses numeric SemVer `YYYY.MMDD.N` and Windows numeric resources use `YYYY.MMDD.N.0`. For example, `v2026-12-04-09` maps to `2026.1204.9` and `2026.1204.9.0`. Studio's Windows version strings use the numeric tooling value. Ordinary builds report `dev`, with numeric version zero.
+
+For a change that requires a new distributed voice, append a block to [VOICE_BREAKPOINTS.txt](../VOICE_BREAKPOINTS.txt) in the same commit as the change.
+
+```text
+[Breakpoint]
+Parent-Commit: <full SHA from git rev-parse HEAD before committing>
+Commit-Message: Adopt the approved voice weight revision
+Reason: The official weight revision changed.
+```
+
+Field values are provenance. History checks compare the effective sequences and verify that every inherited sequence is a prefix on every Git parent edge, including merged intermediate commits. Blank lines, comments, surrounding whitespace and field order within a record carry no meaning. The compatibility ID is lowercase SHA-256 of UTF-8 compact JSON containing an array of records, with each record represented as `[Parent-Commit, Commit-Message, Reason]` in that order. Unicode stays literal and the JSON has no trailing newline. The empty sequence hashes `[]`. Reordering, changing, or removing earlier records fails the release. A changed declared source requires a breakpoint in the same commit. Once a release exists, its commit must be an ancestor of the candidate.
+
+## Packages and installation
+
+| Asset suffix after `Manbolize-<version>-` | Contents and use |
+| --- | --- |
+| `setup.exe` | Per-user NSIS installation, repair or complete upgrade. Use an empty directory for a new install or an identified CalVer directory for an upgrade. |
+| `portable.zip` | Complete runnable `Manbolize/` directory. Extract into a fresh location. |
+| `update.exe` | All application files. Close both GUIs and select a compatible CalVer directory, including an extracted portable installation. Intermediate updates can be skipped. |
+| `voice.zip` | Standalone `voice/` tree on the first release and after every new breakpoint. |
+| `voice-ref-<voice-version>.txt` | On a compatible release, names and links directly to the release containing the actual voice ZIP. |
+| `release.json` | A versioned schema for the release and its assets. |
+
+Setup verifies its payload before making changes. An update verifies the existing voice identity, file sizes and SHA-256 digests. Missing, unidentified and incompatible data require the complete package. Installers journal the replacement of owned files, check for running applications, preserve user-created files and remove obsolete owned files. If an installation is interrupted, run the same installer again to recover the file set. Setup errors in silent mode are recorded in `%TEMP%\Manbolize-<version>-<mode>-error.log`.
+
+`application.json` at the root carries `schema_version`, application `version` and `commit`, `voice_compatibility_id` and the application inventory. `voice/release.json` carries `schema_version`, actual voice `version` and `commit`, `compatibility_id` and its inventory. Inventories map relative filenames to `[byte size, SHA-256]`. The directory-local voice inventory excludes its own metadata. `files.json` is the composite profile inventory used by the existing engine and picker. A compatible update regenerates the composite inventory while preserving all installed voice files and their metadata.
+
+Schema 1 release JSON exposes application `version` and `commit`, a `voice` object with the actual voice identity, `new_package` and its direct ZIP `asset`, and an `assets` object keyed by `setup`, `portable`, `update` and either `voice` or `voice_ref`. Asset descriptors contain `name`, `url`, byte `size` and lowercase `sha256`. Full SHAs identify Git commits. The release JSON has no self checksum. A future client can compare the installed voice compatibility ID with the release ID and check the downloaded asset hashes.
+
+## GitHub Actions
+
+[Manbolize release](../.github/workflows/release.yml) runs on the default branch daily at 09:00 UTC and through **Run workflow**. Both triggers freeze the triggering SHA and use the latest published official CalVer and its resolved tag as the baseline. An unchanged commit exits after discovery. The workflow reserves an unused daily sequence across tags and releases, including drafts, then builds on hosted Windows without accelerator requirements. New voice intervals run conversion. Compatible releases validate and unpack the existing published ZIP. Missing or mismatched assets stop packaging.
+
+Discovery needs visibility into draft releases and publication needs tag and release write access. The Windows build job has read access. Publication verifies the generated inventory, creates a tag for the frozen commit, uploads to a draft, compares the uploaded assets and publishes. Failed drafts and their tags reserve their versions. A subsequent run compares against the last published release and can retry the same candidate under a free version.
+
+For the first release, obtain and record public redistribution clearance for the complete voice, including the source checkpoints, derived weights and reference recording. Project-use authorization alone leaves public redistribution unresolved. Enable GitHub Actions and permit the workflow's `GITHUB_TOKEN` to create the CalVer tag and release under the repository and organization rules. Set the repository Actions variable `MANBOLIZE_VOICE_RIGHTS_SHA256` to the approval digest reported by the planning step after reviewing the input lock and rights record. The digest combines the SHA-256 of the rights text and input lock with LF line endings. Refresh approval when either changes.
+
+Once the workflow is on the default branch and approval is in place, open **Actions → Manbolize release → Run workflow** on that branch, or let the next schedule run it. Inspect the resulting tag, five assets and release notes. The [GitHub release API](https://docs.github.com/en/rest/releases/releases) describes draft visibility and the publication fields.

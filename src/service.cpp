@@ -5,6 +5,7 @@
 #include <limits>
 #include <thread>
 
+#include "build_version.h"
 #include "genie/json.hpp"
 #include "speech.hpp"
 
@@ -63,7 +64,9 @@ struct Service::Impl {
         });
         server.Get("/health", [this](const auto&, auto& r) {
             bool ready = speech.ready.load();
-            json(r, ready ? 200 : 503, ready ? R"({"status":"ready"})" : R"({"status":"unavailable"})");
+            json(r, ready ? 200 : 503,
+                 R"({"status":")" + std::string(ready ? "ready" : "unavailable") +
+                     R"(","version":")" MANBOLIZE_VERSION "\"}");
         });
         server.Get("/v1/models", [](const auto&, auto& r) {
             json(r, 200, R"({"object":"list","data":[{"id":"gpt-sovits","object":"model"}]})");

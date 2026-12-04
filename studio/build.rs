@@ -1,6 +1,10 @@
 fn main() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let native = root.join("../build/Release");
+    println!("cargo:rerun-if-env-changed=MANBOLIZE_NATIVE_DIR");
+    println!("cargo:rerun-if-env-changed=MANBOLIZE_VERSION");
+    let native = std::env::var_os("MANBOLIZE_NATIVE_DIR")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| root.join("../build/Release"));
     println!(
         "cargo:rerun-if-changed={}",
         native.join("ManbolizeCore.lib").display()

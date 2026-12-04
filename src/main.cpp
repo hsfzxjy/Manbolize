@@ -10,6 +10,7 @@
 #include <memory>
 #include <shellapi.h>
 
+#include "build_version.h"
 #include "core.h"
 #include "resource.h"
 #include "studio.hpp"
@@ -165,7 +166,7 @@ INT_PTR CALLBACK dialog(HWND h, UINT m, WPARAM wp, LPARAM lp) {
                 about.pszWindowTitle = L"关于曼波话";
                 about.pszMainIcon = MAKEINTRESOURCEW(IDI_APP);
                 about.pszMainInstruction = L"Manbolize（曼波话）";
-                about.pszContent = L"本地普通话语音合成";
+                about.pszContent = L"本地普通话语音合成\n" MANBOLIZE_VERSION_WIDE;
                 about.dwCommonButtons = TDCBF_CLOSE_BUTTON;
                 TaskDialogIndirect(&about, nullptr, nullptr, nullptr);
                 return TRUE;

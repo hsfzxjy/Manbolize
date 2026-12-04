@@ -10,6 +10,13 @@ file(GLOB_RECURSE GENIE_SOURCES CONFIGURE_DEPENDS
     "${SDK}/src/scheduler/*.cpp" "${SDK}/src/text/*.cpp")
 list(FILTER GENIE_SOURCES EXCLUDE REGEX "/text/japanese")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(MANBOLIZE_VERSION "dev" CACHE STRING "Public Manbolize build version")
+execute_process(COMMAND "${Python3_EXECUTABLE}" -m tools.packaging.identity "${MANBOLIZE_VERSION}"
+    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" OUTPUT_VARIABLE MANBOLIZE_TOOL_VERSION
+    OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS tools/packaging/identity.py)
+string(REPLACE "." "," MANBOLIZE_VERSION_NUMERIC "${MANBOLIZE_TOOL_VERSION}.0")
+configure_file(src/build_version.h.in "include/build_version.h" @ONLY)
 list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/text/pinyin_table.cpp")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/pinyin_table.cpp"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/pinyin_table.py" "${SDK}/src/text/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/pinyin_table.cpp"
@@ -41,7 +48,8 @@ target_include_directories(sonic PUBLIC ".cache/sonic")
 # Development-only export of the same tempo implementation for paired audio measurements.
 add_library(TempoProbe SHARED EXCLUDE_FROM_ALL ".cache/sonic/sonic.c")
 set_target_properties(TempoProbe PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
-add_library(ManbolizeCore SHARED src/core.cpp src/playback.cpp src/speech.cpp src/recording.cpp src/service.cpp src/intel.cpp)
+add_library(ManbolizeCore SHARED src/core.cpp src/playback.cpp src/speech.cpp src/recording.cpp src/service.cpp src/intel.cpp src/version.rc)
+target_include_directories(ManbolizeCore PRIVATE "${CMAKE_BINARY_DIR}/include")
 target_compile_options(ManbolizeCore PRIVATE /utf-8 /W4 /bigobj)
 target_compile_definitions(ManbolizeCore PRIVATE EM_CORE_BUILD UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 if(MANBOLIZE_EXPERIMENTS)
@@ -52,7 +60,8 @@ target_include_directories(ManbolizeCore SYSTEM PRIVATE "${SDK}/src" "${SDK}/inc
 target_link_directories(ManbolizeCore PRIVATE "${SDK}/lib" "${ORT}" "${OPENVINO_ROOT}/libs")
 target_link_libraries(ManbolizeCore PRIVATE sonic voice_engine onnxruntime openvino ws2_32 winmm ole32 advapi32 bcrypt)
 
-add_executable(Manbolize WIN32 src/main.cpp src/studio.cpp src/window.rc src/Manbolize.manifest)
+add_executable(Manbolize WIN32 src/main.cpp src/studio.cpp src/window.rc src/version.rc src/Manbolize.manifest)
+target_include_directories(Manbolize PRIVATE "${CMAKE_BINARY_DIR}/include")
 target_compile_options(Manbolize PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/utf-8> $<$<COMPILE_LANGUAGE:CXX>:/W4>)
 target_compile_definitions(Manbolize PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
 target_link_libraries(Manbolize PRIVATE ManbolizeCore uxtheme ole32 comdlg32 comctl32 shell32)

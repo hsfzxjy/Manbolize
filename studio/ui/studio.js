@@ -178,7 +178,10 @@ function selectProfile(path, intel) {
 function send(action, frame = 0) { return run("transport", { action, frame }); }
 
 ui.open.onclick = () => choose("manuscript", setFile);
-ui.identity.onclick = () => ui.about.showModal();
+ui.identity.onclick = async () => {
+  ui.version.textContent = await run("build_version") || "";
+  ui.about.showModal();
+};
 ui["close-file"].onclick = () => setFile(null);
 ui.profile.onclick = () => choose("profile", path => selectProfile(path, ui.device.value === "intel"));
 ui.device.onchange = () => selectProfile(profile, ui.device.value === "intel");

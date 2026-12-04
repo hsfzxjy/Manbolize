@@ -7,11 +7,13 @@ import os
 import pickle
 import shutil
 import subprocess
+import sys
 import types
 import zipfile
 from pathlib import Path
 
 from tools.conversion.fetch_models import ROOT
+from tools.conversion.inputs import MAMBO
 
 CACHE = ROOT / ".cache/mambo"
 ART = ROOT / "artifacts/mambo-work"
@@ -26,14 +28,24 @@ VOICE = ROOT / "artifacts/mambo-reference-voice"
 EXPORT = CACHE / "export"
 S1 = CACHE / "manbo-e10.ckpt"
 S2 = CACHE / "s2-data.pth"
-ARCHIVE = "8c4e67356a34a347628deeb99680db16ab5daf8f3321cf6e4cd97ebbcdd8bbe3"
-URL = "https://github.com/Tsukimisaka/MamboTTS/releases/download/v1.2.1/MamboTTS-v1.2.1-full.zip"
-FILES = {
-    "manbo-e10.ckpt": "426ac73fe84a8597f60254fe915830f0c3e2412ee41df9d09899911b08911df4",
-    "manbo_e8_s168.pth": "80668f169f2c12912adcbbaf5476591b1bff2e35a7f72bc05822baaec1b88073",
-    "refer.wav": "8e9c9363e3abc02486012b3c889dc73540aebf044019de4426266c19099658c3",
-}
-TRANSCRIPT = "大家好，欢迎来到我的频道，今天给大家分享一个有趣的内容"
+SOURCE = MAMBO["mambo_release"]
+FFMPEG_ARCHIVE = "ffmpeg-9.1-full_build.zip"
+FFMPEG_SHA = "f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48"
+
+
+def ffmpeg(work):
+    from tools.build.bootstrap import retrieve
+
+    archive = CACHE / FFMPEG_ARCHIVE
+    retrieve(
+        f"https://github.com/GyanD/codexffmpeg/releases/download/9.1/{FFMPEG_ARCHIVE}",
+        archive,
+        FFMPEG_SHA,
+    )
+    with zipfile.ZipFile(archive) as z:
+        (entry,) = [name for name in z.namelist() if name.endswith("/bin/ffmpeg.exe")]
+        with z.open(entry) as source, (work / "ffmpeg.exe").open("xb") as target:
+            shutil.copyfileobj(source, target)
 
 
 def data_checkpoint():
@@ -67,15 +79,15 @@ def data_checkpoint():
     torch.save({"config": cfg, "weight": obj["weight"]}, S2)
 
 
-def prepare():
+def prepare(native):
     from tools.build.bootstrap import retrieve
     from tools.conversion.prepare_voice import convert, assemble
     from tools.conversion.fix_voice import freeze
 
     archive = CACHE / "release.zip"
-    retrieve(URL, archive, ARCHIVE)
+    retrieve(SOURCE["url"], archive, SOURCE["sha256"])
     with zipfile.ZipFile(archive) as z:
-        for name, digest in FILES.items():
+        for name, digest in SOURCE["files"].items():
             path = CACHE / name
             data = z.read("MamboTTS-v1.2.1-full/models/" + name)
             if hashlib.sha256(data).hexdigest() != digest:
@@ -84,14 +96,14 @@ def prepare():
     data_checkpoint()
     EXPORT.mkdir(exist_ok=True)
     shutil.copyfile(CACHE / "refer.wav", EXPORT / "prompt.wav")
-    (EXPORT / "prompt.txt").write_text(TRANSCRIPT, encoding="utf-8")
+    (EXPORT / "prompt.txt").write_text(SOURCE["transcript"], encoding="utf-8")
     convert(EXPORT, S1, S2)
     assemble(EXPORT, "mambo", BASE)
     shutil.copyfile(ROOT / "docs/voices/mambo.txt", BASE / "RIGHTS.txt")
-    freeze(BASE, FIXED, ART / "conditioning")
+    freeze(BASE, FIXED, ART / "conditioning", native)
 
 
-def capture(voice, folder):
+def capture(voice, folder, native=ROOT / "build/Release", *, cpu=False):
     import openvino
 
     env = dict(
@@ -99,12 +111,57 @@ def capture(voice, folder):
         PATH=os.pathsep.join(
             [
                 str(Path(openvino.__file__).parent / "libs"),
-                str(ROOT / "build/Release"),
+                str(native),
                 os.environ["PATH"],
             ]
         ),
     )
-    subprocess.run([ROOT / "build/Release/StageGate.exe", voice, folder], env=env, check=True)
+    subprocess.run(
+        [native / "StageGate.exe", voice, folder, *(["--cpu-capture"] if cpu else [])],
+        env=env,
+        check=True,
+    )
+
+
+def build_voice(work, voice, native):
+    """Use the same recorded reference and graph transforms as the verified Mambo pack."""
+    work = work.resolve()
+    voice = voice.resolve()
+    if voice.exists():
+        raise FileExistsError(voice)
+    work.mkdir(parents=True, exist_ok=False)
+    from tools.conversion.reference_data import fetch_reference
+
+    fetch_reference()
+    ffmpeg(work)
+    env = dict(os.environ, PATH=str(work) + os.pathsep + os.environ["PATH"])
+    for step in (
+        "prepare",
+        "capture",
+        "native-reference",
+        "reference",
+        "specialize",
+        "sampler",
+        "verify",
+    ):
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "tools.conversion.mambo",
+                step,
+                "--work",
+                work,
+                "--voice",
+                voice,
+                "--native",
+                native.resolve(),
+                "--cpu",
+            ],
+            cwd=ROOT,
+            env=env,
+            check=True,
+        )
 
 
 if __name__ == "__main__":
@@ -121,13 +178,36 @@ if __name__ == "__main__":
             "verify",
         ],
     )
-    step = parser.parse_args().step
-    CACHE.mkdir(exist_ok=True)
+    parser.add_argument("--work", type=Path)
+    parser.add_argument("--voice", type=Path, default=VOICE)
+    parser.add_argument("--native", type=Path, default=ROOT / "build/Release")
+    parser.add_argument(
+        "--cpu", action="store_true", help="Capture CPU feeds and verify without accelerators"
+    )
+    args = parser.parse_args()
+    step = args.step
+    if args.work:
+        ART = args.work.resolve()
+        BASE, FIXED, CAP, ORACLE, NATIVE, ALIGNED, ACOUSTIC = (
+            ART / d
+            for d in (
+                "base",
+                "fixed",
+                "captures",
+                "reference-v2",
+                "native-reference",
+                "aligned-v2",
+                "mambo-v2",
+            )
+        )
+        EXPORT = ART / "export"
+    VOICE = args.voice.resolve()
+    CACHE.mkdir(exist_ok=True, parents=True)
     ART.mkdir(parents=True, exist_ok=True)
     if step == "prepare":
-        prepare()
+        prepare(args.native.resolve())
     elif step == "capture":
-        capture(FIXED, CAP)
+        capture(FIXED, CAP, args.native.resolve(), cpu=args.cpu)
     elif step in ("reference", "native-reference"):
         from tools.conversion.reference_v2 import run
 
@@ -153,5 +233,5 @@ if __name__ == "__main__":
         from tools.conversion.check_reference import check
 
         final = ART / "reference-captures"
-        capture(VOICE, final)
+        capture(VOICE, final, args.native.resolve(), cpu=args.cpu)
         check(ORACLE, final)

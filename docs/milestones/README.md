@@ -8,6 +8,7 @@
 | 004 | [Shared core and Studio](004-shared-core-and-studio.md) | Completed | Dual-interface streaming release and measured decoder improvement. |
 | 005 | [Repository consolidation](005-repository-consolidation.md) | Completed | Current documentation, test layout and generated-file review. |
 | 006 | [Manbolize rebranding](006-manbolize-rebranding.md) | Completed | Shared logo, two rebranded GUIs and verified local Mambo distribution. |
+| 007 | [Reproducible builds and CalVer releases](007-reproducible-releases.md) | In Progress | Network-based voice generation and incremental Windows distributions. |
 
 The original M00–M05 are covered by 001, M06–M09 and the shipped portion of M10 by 002, the unnumbered long-form follow-up by 003, and R00–R07 by 004. E-numbers identify measurements and remain stable in the corresponding records. Arbitrary voice import was outside the delivered portion of M10.
 

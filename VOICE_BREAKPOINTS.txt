@@ -1,0 +1,5 @@
+# Append a [Breakpoint] record with the change requiring a new distributed voice.
+# Parent-Commit: full SHA from git rev-parse HEAD before committing the change
+# Commit-Message: intended commit subject
+# Reason: technical reason to distribute new voice data
+# Keep existing records in order and unchanged. See docs/RELEASE.md.

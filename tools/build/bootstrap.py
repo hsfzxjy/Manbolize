@@ -6,13 +6,13 @@ from pathlib import Path
 import subprocess
 import zipfile
 
+from tools.conversion.inputs import MAMBO
+
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".cache"
 REPOS = [
-    ("genie", "Linductor-alkaid/genie-tts-native", "f13a491f9307da258c1471237addd184dcf7254f"),
-    ("converter", "High-Logic/Genie-TTS", "276da5c73bfa7aee58a3da1f2f785c53adf43979"),
+    *MAMBO["source_revisions"],
     ("reference", "RVC-Boss/GPT-SoVITS", "6d51ffceafbf240145619af4c92408a6e54b7924"),
-    ("reference-v2", "RVC-Boss/GPT-SoVITS", "a7e38f93f1ad8d263093ca26ce0dea3fb7080ea2"),
 ]
 HTTP = "https://raw.githubusercontent.com/yhirose/cpp-httplib/22a57ffeba9f319d529ae8a1380773eaee591678/"
 
@@ -62,6 +62,8 @@ def bootstrap(installer):
         )
         if not have.returncode and have.stdout.strip() != pin:
             raise RuntimeError(f"Preserving existing checkout at {p}: expected {pin}")
+        if not have.returncode:
+            subprocess.run(["git", "-C", p, "diff", "--exit-code", "HEAD", "--"], check=True)
         if have.returncode:
             subprocess.run(
                 ["git", "-C", p, "fetch", "--depth", "1", f"https://github.com/{repo}.git", pin],

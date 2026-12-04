@@ -41,7 +41,6 @@ class Paired final : public ModelSession {
     const std::vector<TensorSpec>& outputs() const override { return ref_->outputs(); }
     const std::string& model_path() const override { return ref_->model_path(); }
     std::vector<Tensor> run(const TensorFeed& feed) override {
-        auto candidate = accel_->run(feed);
         auto reference = ref_->run(feed);
         if (!captures_.empty()) {
             auto dir = captures_ / std::to_string(index_++);
@@ -59,6 +58,8 @@ class Paired final : public ModelSession {
             for (const auto& [name, tensor] : feed) save(name, tensor);
             for (size_t i = 0; i < reference.size(); ++i) save(outputs()[i].name, reference[i]);
         }
+        if (!accel_) return reference;
+        auto candidate = accel_->run(feed);
         if (candidate.size() != reference.size()) throw std::runtime_error("Output count mismatch");
         for (size_t i = 0; i < candidate.size(); ++i) {
             auto& a = candidate[i];
@@ -85,7 +86,8 @@ class Paired final : public ModelSession {
 };
 }  // namespace
 int main(int argc, char** argv) {
-    if (argc != 2 && argc != 3) return 2;
+    const bool cpu_capture = argc == 4 && std::string_view(argv[3]) == "--cpu-capture";
+    if (argc != 2 && argc != 3 && !cpu_capture) return 2;
     try {
         Devices d;
         std::vector<int64_t> draws;
@@ -102,9 +104,10 @@ int main(int argc, char** argv) {
                 if (trace && (name == "t2s_first_stage_decoder_fp32.onnx" ||
                               name == "t2s_stage_decoder_fp32.onnx"))
                     return std::make_unique<Trace>(std::move(ref), draws);
-                if (name == "roberta.onnx" || name == "t2s_encoder_fp32.onnx") {
-                    auto captures =
-                        argc == 3 && !trace && name == "t2s_encoder_fp32.onnx" ? argv[2] : "";
+                auto captures = argc >= 3 && !trace && name == "t2s_encoder_fp32.onnx" ? argv[2] : "";
+                if (cpu_capture && *captures)
+                    return std::make_unique<Paired>(nullptr, std::move(ref), captures);
+                if (!cpu_capture && (name == "roberta.onnx" || name == "t2s_encoder_fp32.onnx")) {
                     return std::make_unique<Paired>(intel_session(p, c, d), std::move(ref), captures);
                 }
                 return ref;
@@ -115,6 +118,8 @@ int main(int argc, char** argv) {
                                  "请在十二月二日下午三点，到车站的东门等我。"}) {
             draws.clear();
             auto result = engine.synthesize(text);
+            if (result.audio.duration_seconds() <= 0 || result.semantic_tokens.empty())
+                throw std::runtime_error("No speech produced");
             if (trace) {
                 if (draws.size() < 2) throw std::runtime_error("Missing autoregressive trace");
                 // Upstream infer_panel_naive returns y[:, :-1] and idx-1.
@@ -129,7 +134,7 @@ int main(int argc, char** argv) {
                       << " seconds\n";
         }
         std::cout << "NPU " << d.npu_runs << " GPU " << d.gpu_runs << " fallback " << d.fallback << "\n";
-        return d.npu_runs >= 7 && d.gpu_runs >= 6 && d.fallback.empty() ? 0 : 1;
+        return cpu_capture || (d.npu_runs >= 7 && d.gpu_runs >= 6 && d.fallback.empty()) ? 0 : 1;
     } catch (const std::exception& e) {
         std::cerr << e.what() << "\n";
         return 1;

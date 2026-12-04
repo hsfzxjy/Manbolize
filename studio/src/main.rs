@@ -242,6 +242,11 @@ fn bundled_profile() -> Result<PathBuf, String> {
     Ok(exe.with_file_name("files.json"))
 }
 
+#[tauri::command]
+fn build_version() -> &'static str {
+    option_env!("MANBOLIZE_VERSION").unwrap_or("dev")
+}
+
 fn main() {
     if let Err(error) = run() {
         #[link(name = "user32")]
@@ -282,7 +287,8 @@ fn run() -> Result<(), String> {
             http,
             pick,
             export,
-            bundled_profile
+            bundled_profile,
+            build_version
         ])
         .run(tauri::generate_context!())
         .map_err(|e| e.to_string())

@@ -1,6 +1,6 @@
 {
   "productName": "Manbolize Studio",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "identifier": "local.easymanbo.studio",
   "build": { "frontendDist": "ui" },
   "app": {

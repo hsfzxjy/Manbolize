@@ -6,7 +6,6 @@ import subprocess
 import sys
 import wave
 
-import espeakng_loader as espeak
 from tools.conversion.fetch_models import FILES, ROOT, fetch
 
 CACHE = ROOT / ".cache"
@@ -16,6 +15,8 @@ REFERENCE = "清晨的阳光照进窗台，我们慢慢走过小桥。"
 
 
 def reference(folder):
+    import espeakng_loader as espeak
+
     # This is only the conditioning clip. All target sentences run through GPT-SoVITS.
     lib = ct.CDLL(espeak.get_library_path())
     rate = lib.espeak_Initialize(2, 0, os.fsencode(espeak.get_data_path()), 0)
