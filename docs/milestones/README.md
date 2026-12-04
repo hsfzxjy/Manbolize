@@ -12,6 +12,7 @@
 | 008 | [Studio workspaces and incremental synthesis](008-studio-workspaces.md) | Completed | Persistent scripts, incremental takes, and verified Studio playback and export. |
 | 009 | [Studio segment coloring](009-studio-segment-coloring.md) | Completed | CSS marks color the editable text directly, including on wrapped lines. |
 | 010 | [Verify GitHub release drafts](010-release-draft-verification.md) | Completed | Accept GitHub's temporary draft URLs while checking artifact integrity. |
+| 011 | [Publish the first release and clean local outputs](011-first-release-and-cleanup.md) | Completed | Published v2026-12-04-01 and reclaimed 49.48 GB on D:. |
 
 The original M00–M05 are covered by 001, M06–M09 and the shipped portion of M10 by 002, the unnumbered long-form follow-up by 003, and R00–R07 by 004. E-numbers identify measurements and remain stable in the corresponding records. Arbitrary voice import was outside the delivered portion of M10.
 
