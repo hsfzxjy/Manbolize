@@ -27,7 +27,10 @@ def test(exe, index):
         dialog = wait(main_dialog)
         wait(lambda: u.IsWindowEnabled(u.GetDlgItem(dialog, 1010)))
         draft = "重庆的银行今天几点开门？"
-        set_text(u.GetDlgItem(dialog, 1001), draft)
+        editor = u.GetDlgItem(dialog, 1001)
+        u.SendMessageW(editor, 0xB1, 0, -1)  # Select current text.
+        buffer = c.create_unicode_buffer(draft)
+        u.SendMessageW(editor, 0xC2, 1, c.addressof(buffer))  # Replace as an edit, emitting EN_CHANGE.
         rate = u.GetDlgItem(dialog, 1012)
         assert u.SendMessageW(rate, 0x14E, 3, 0) == 3
         u.SendMessageW(dialog, 0x111, 1012 | (1 << 16), rate)
@@ -62,7 +65,14 @@ def test(exe, index):
         assert read(field) == str(index)
         print("Opening", read(field), "in dialog", hex(picker), "owner", hex(dialog), flush=True)
         u.PostMessageW(u.GetDlgItem(picker, 1), 0xF5, 0, 0)
-        new = wait(lambda: (h if (h := main_dialog()) and h != dialog else None))
+
+        def loading_dialog():
+            h = main_dialog()
+            if h and (h != dialog or not u.IsWindowEnabled(u.GetDlgItem(h, 1002))):
+                return h
+            return None
+
+        new = wait(loading_dialog)
         wait(lambda: u.IsWindowEnabled(u.GetDlgItem(new, 1002)))
         value = c.create_unicode_buffer(120)
         u.SendMessageW(u.GetDlgItem(new, 1001), 13, 120, c.addressof(value))
@@ -73,6 +83,14 @@ def test(exe, index):
         u.PostMessageW(u.GetDlgItem(new, 1007), 0xF5, 0, 0)
         wait(lambda: not u.IsWindowEnabled(u.GetDlgItem(new, 1008)))
         assert not u.IsWindowEnabled(u.GetDlgItem(new, 1010))
+
+        def available():
+            try:
+                return request(19886, "GET", "/health")[0] == 200
+            except OSError:
+                return False
+
+        wait(available)
         # Exercise the same documented PowerShell call used by a Windows client.
         output = Path(tempfile.mkdtemp(prefix="profile-check-", dir=ROOT / "artifacts")) / "api.wav"
         voice = json.loads((index.parent / "voice/manifest.json").read_bytes())["name"]

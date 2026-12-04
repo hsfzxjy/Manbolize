@@ -9,6 +9,8 @@ from pathlib import Path
 
 import openvino
 
+from studio_notices import write_notice
+
 ROOT = Path(__file__).resolve().parents[1]
 DLLS = [
     "openvino.dll",
@@ -19,7 +21,7 @@ DLLS = [
 ]
 
 
-def stage(dest, voice, encoder=None):
+def stage(dest, voice, encoder=None, native_only=False):
     dest.mkdir(parents=True, exist_ok=False)
     notices = dest / "licenses"
     notices.mkdir()
@@ -48,7 +50,11 @@ def stage(dest, voice, encoder=None):
                 hashlib.file_digest(stream, "sha256").hexdigest()
             )
     manifest.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
-    shutil.copy2(ROOT / "build/Release/EasyManbo.exe", dest)
+    for name in ("EasyManbo.exe", "EasyManboCore.dll"):
+        shutil.copy2(ROOT / "build/Release" / name, dest)
+    if not native_only:
+        shutil.copy2(ROOT / "studio/target/release/EasyManboStudio.exe", dest)
+        write_notice(notices / "Studio-dependencies.txt")
     shutil.copy2(ROOT / ".cache/ort/runtimes/win-x64/native/onnxruntime.dll", dest)
     libs = Path(openvino.__file__).parent / "libs"
     for dll in DLLS:
@@ -92,6 +98,7 @@ def stage(dest, voice, encoder=None):
             "README.md",
             "README.en.md",
             "docs/HTTP.md",
+            "docs/studio.png",
             "docs/window.png",
             "docs/voices/mambo.txt",
         ]:
@@ -115,7 +122,9 @@ if __name__ == "__main__":
     p.add_argument("--name", default="EasyManbo")
     p.add_argument("--voice", type=Path, default=ROOT / "artifacts/mambo-reference-voice")
     p.add_argument("--encoder", type=Path, help="Experimental replacement RoBERTa ONNX")
+    p.add_argument("--native-only", action="store_true", help="Stage a development fixture")
+    p.add_argument("--output-dir", type=Path, default=ROOT / "dist")
     args = p.parse_args()
     if Path(args.name).name != args.name or args.name in (".", ".."):
         p.error("Specify a new directory name under dist/")
-    stage(ROOT / "dist" / args.name, args.voice, args.encoder)
+    stage(args.output_dir / args.name, args.voice, args.encoder, args.native_only)

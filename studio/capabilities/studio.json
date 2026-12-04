@@ -1,0 +1,6 @@
+{
+  "identifier": "studio",
+  "description": "Local EasyManbo Studio workspace",
+  "windows": ["main"],
+  "permissions": []
+}

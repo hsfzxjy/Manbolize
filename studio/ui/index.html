@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EasyManbo Studio</title>
+  <link rel="stylesheet" href="studio.css">
+  <script defer src="studio.js"></script>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="identity">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 18v-4m5 9V9m6 17V6m6 17V9m5 9v-4"/></svg>
+      <span>EasyManbo <strong>Studio</strong></span>
+    </div>
+    <div class="commands">
+      <button id="open" title="打开 UTF-8 文稿（Ctrl+O）">打开文稿…</button>
+      <button id="export" title="保存 WAV（Ctrl+S）" disabled>导出 WAV…</button>
+    </div>
+  </header>
+  <main>
+    <section class="editor" aria-labelledby="editor-title">
+      <div class="panel-bar">
+        <h1 id="editor-title">朗读文稿</h1>
+        <span id="count" class="readout">0 字符</span>
+      </div>
+      <textarea id="text" aria-labelledby="editor-title" placeholder="输入或粘贴要朗读的中文文稿…" spellcheck="false"></textarea>
+      <div id="file" class="file-mode" hidden><span id="filename"></span><button id="close-file">返回编辑</button></div>
+      <div class="generation">
+        <label class="check"><input id="auto" type="checkbox" checked> 生成时自动播放</label>
+        <div class="commands">
+          <button id="cancel" disabled>取消</button>
+          <button class="primary" id="generate" title="生成语音（Ctrl+Enter）" disabled>生成语音</button>
+        </div>
+      </div>
+    </section>
+    <aside class="settings" aria-label="合成设置">
+      <div class="panel-bar"><h2>合成设置</h2></div>
+      <div class="fields">
+        <label for="profile">音色</label>
+        <button id="profile" title="选择已准备的本地音色清单">载入中…</button>
+        <label for="device">推理设备</label>
+        <select id="device" title="Intel 加速使用 Arc GPU 和 AI Boost NPU" disabled><option value="intel">Intel 加速</option><option value="cpu">仅 CPU</option></select>
+        <label for="speed">语速</label>
+        <select id="speed"><option value="0.75">0.75 ×</option><option value="0.90">0.90 ×</option><option value="1.00" selected>1.00 ×</option><option value="1.10">1.10 ×</option><option value="1.25">1.25 ×</option><option value="1.50">1.50 ×</option></select>
+      </div>
+      <div class="panel-bar api-title"><h2>本地 HTTP</h2><span id="api-status">关闭</span></div>
+      <div class="api-controls">
+        <label for="port">端口</label>
+        <input id="port" type="number" value="9880" min="1" max="65535" required>
+        <button id="http" disabled>启动</button>
+      </div>
+      <output id="api-address" class="readout" aria-live="polite"></output>
+    </aside>
+    <section class="timeline" aria-labelledby="timeline-title">
+      <div class="panel-bar">
+        <h2 id="timeline-title">录音</h2>
+        <span id="transport-state">无音频</span>
+      </div>
+      <div class="track">
+        <canvas id="wave" aria-hidden="true"></canvas>
+        <input id="seek" type="range" min="0" max="0" value="0" step="1" aria-label="播放位置" disabled>
+        <span id="empty" aria-hidden="true">生成后显示波形</span>
+      </div>
+      <div class="transport">
+        <div class="commands">
+          <button id="play" title="播放或暂停（空格）" disabled>播放</button>
+          <button id="stop" disabled>停止</button>
+        </div>
+        <div class="timing" aria-label="播放时间 / 可用音频"><strong id="position">00:00.0</strong><span>/</span><span id="available">00:00.0</span></div>
+        <span id="segments" class="readout">0 段</span>
+      </div>
+    </section>
+  </main>
+  <footer><span id="status" role="status">正在载入音色…</span><span id="backend" title="物理设备执行计数">离线 · 32 kHz 单声道</span></footer>
+</body>
+</html>

@@ -1,0 +1,23 @@
+[package]
+name = "easy-manbo-studio"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "EasyManboStudio"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = "=2.8.0"
+
+[dependencies]
+rfd = { version = "=0.18.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "=2.13.0", default-features = false, features = ["wry", "compression", "common-controls-v6", "custom-protocol"] }
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
+opt-level = "s"
+strip = true

@@ -100,7 +100,14 @@ def main(exe, out, port, intel, manuscript=None, paste=None):
             set_text(item(1008), str(port))
             click(1007)
             wait(lambda: not enabled(1008))
-            assert request(port, "GET", "/health")[0] == 200
+
+            def api_ready():
+                try:
+                    return request(port, "GET", "/health")[0] == 200
+                except OSError:
+                    return False
+
+            wait(api_ready)
             voice = json.loads((exe.parent / "voice/manifest.json").read_text(encoding="utf-8"))[
                 "name"
             ]
@@ -112,6 +119,14 @@ def main(exe, out, port, intel, manuscript=None, paste=None):
             click(1002)
             wait(lambda: enabled(1003))
             assert request(port, "POST", "/v1/audio/speech", payload(TEXTS[0], voice))[0] == 429
+            streaming = bool(item(1022))
+            if streaming:
+                wait(lambda: "已生成 1 段" in label(1006) and "0.0 / 0.0" not in label(1006))
+                wait(lambda: "暂停" in label(1004) and enabled(1003))
+                click(1004)
+                wait(lambda: "继续" in label(1004))
+                click(1004)
+                wait(lambda: "暂停" in label(1004))
             click(1003)
             wait(lambda: enabled(1002))
             entered = (
@@ -184,15 +199,18 @@ def main(exe, out, port, intel, manuscript=None, paste=None):
             u.PostMessageW(save, 0x111, 1, u.GetDlgItem(save, 1))
             wait(lambda: out.is_file() and out.stat().st_size > 44)
             print("GUI export", measure(out.read_bytes()), flush=True)
+            if streaming:
+                click(1022)
+                wait(lambda: "播放" in label(1004))
             click(1004)
             outcome = wait(
                 lambda: "playing"
-                if "停止" in label(1004)
+                if ("暂停" if streaming else "停止") in label(1004)
                 else ("no-device" if "无法播放" in label(1006) else None)
             )
             if outcome == "playing":
-                click(1004)
-                wait(lambda: "停止" not in label(1004))
+                click(1022 if streaming else 1004)
+                wait(lambda: "暂停" not in label(1004) and "停止" not in label(1004))
             print("Playback device:", outcome, flush=True)
             with ThreadPoolExecutor(1) as pool:
                 future = pool.submit(

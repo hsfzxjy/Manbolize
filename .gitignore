@@ -1,6 +1,7 @@
 # Build and local artifacts
 /build*/
 /studio/target/
+/studio/gen/
 /out/
 /dist/
 /.cache/

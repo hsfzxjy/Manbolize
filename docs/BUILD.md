@@ -1,6 +1,6 @@
 # Reproduce the Windows x64 release
 
-The tested developer host used Visual Studio 2022 Build Tools with C++ and the Windows SDK, CMake 4.4.4, Python 3.12.10 and FFmpeg. FFmpeg and Python are development tools. The operating system provides Intel GPU/NPU drivers. The stage script uses the 14.44.35112 app-local Visual C++ redistributable installed with the build tools. Run PowerShell in the repository root.
+The tested developer host used Visual Studio 2022 Build Tools with C++ and the Windows SDK, CMake 4.4.4, Rust 1.100.0 (`x86_64-pc-windows-msvc`), Python 3.12.10 and FFmpeg. Cargo uses the checked-in lockfile for Tauri 2.13. Python, Rust and FFmpeg are development tools. Windows supplies Intel GPU/NPU drivers and the Evergreen WebView2 Runtime. The stage script uses the 14.44.35112 app-local Visual C++ redistributable from the build tools. Run PowerShell in the repository root.
 
 ## Environment and weights
 
@@ -30,6 +30,7 @@ The development model downloads are pinned by revision and digest. Interrupted d
 $ov=& $py -c "import pathlib,openvino;print(pathlib.Path(openvino.__file__).parent)"
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DOPENVINO_ROOT=$ov" "-DPython3_EXECUTABLE=$py"
 cmake --build build --config Release --target EasyManbo FreezeVoice StageGate -j 4
+cargo build --manifest-path studio/Cargo.toml --release --locked -j 4
 ```
 
 For the Mambo product, now follow [Rebuild the Mambo voice](MAMBO.md), then proceed to packaging below. To independently reproduce the historical **formant** comparison instead, run the following development commands.
@@ -53,14 +54,20 @@ The graph capture checks require physical Intel GPU and NPU. The official refere
 ## Package and exercise
 
 ```powershell
-& $py tools/stage.py --name EasyManbo-Mambo --voice artifacts/mambo-reference-voice
-& $py tools/distribute.py dist/EasyManbo-Mambo
-& $py tools/run_candidate.py dist/EasyManbo-Mambo artifacts/mambo-release-accept
-& $py tools/check_install.py dist/EasyManbo-Mambo-Setup.exe dist/EasyManbo-Mambo.zip
-& $py tools/benchmark.py dist/EasyManbo-Mambo artifacts/mambo-routes
+& $py -m pip install websocket-client==1.8.0 pywin32==306
+$candidate = "artifacts/dual-release"
+& $py tools/stage.py --name EasyManbo-Mambo --voice artifacts/mambo-reference-voice --output-dir $candidate
+& $py tools/distribute.py "$candidate/EasyManbo-Mambo"
+& $py tools/run_candidate.py "$candidate/EasyManbo-Mambo" artifacts/dual-api
+& $py tools/check_stream.py "$candidate/EasyManbo-Mambo" artifacts/dual-stream
+& $py tools/check_studio.py "$candidate/EasyManbo-Mambo/EasyManboStudio.exe" artifacts/dual-studio --screenshots
+& $py tools/check_install.py "$candidate/EasyManbo-Mambo-Setup.exe" "$candidate/EasyManbo-Mambo.zip"
+& $py tools/benchmark.py "$candidate/EasyManbo-Mambo" artifacts/dual-routes
 ```
 
-The per-user installer and portable ZIP use the same verified staged inventory. All inference assets are included. The benchmark uses a sanitized PATH and launches one route at a time. To check one-device failure handling, it omits one plugin from its own separate hardlinked test directory. Three repetitions of each short phrase and one longer passage are recorded per route.
+The per-user installer and portable ZIP use the same verified staged inventory. Both executables use a single `EasyManboCore.dll` and voice/runtime tree. Studio uses the installed Windows WebView2 runtime. Setup performs no network installation. The benchmark uses a sanitized PATH and launches one route at a time. The single-device tests omit one plugin using temporary hardlinks. Three repetitions of each short phrase and one longer passage are recorded per route. `tools/stage.py --native-only` stages a development fixture without Studio.
+
+The local `EASYMANBO_PROFILE` environment variable can point to an absolute NDJSON path to record stage timings. Start a fresh directory per run. `tools/profile_routes.py PACKAGE OUTPUT --trials move4 cpu gpu npu` controls the test seed, records process CPU cost and compares identical text across the enabled routes. For the copy, thread and I/O binding experiments, configure the development build with `-DEASYMANBO_EXPERIMENTS=ON`, stage separately and use `--trials copy4 move4 move2 move6 bind4`. Restore `-DEASYMANBO_EXPERIMENTS=OFF` for distribution builds. Optional Windows audio-endpoint validation uses `PyAudioWPatch==0.2.12.9` and `tools/check_loopback.py PACKAGE OUTPUT`.
 
 ## Compression and quality
 

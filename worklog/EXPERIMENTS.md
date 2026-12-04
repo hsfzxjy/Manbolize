@@ -151,3 +151,75 @@ The pinned scheduler kept one shared future and cancellation flag for every subm
 The 605-character real GUI paste completed at 1.25×, exported 94.195 seconds of audio, played it and served the next HTTP request (artifacts/reading-long-editor.log). The corresponding E29 installer matched all 54 files, refused a nonempty destination and uninstalled cleanly while preserving user audio. E30 changed only EasyManbo.exe in its payload. On E30, an actual CPU-mode client disconnect during a long text upload's synthesis released both scratch files. Another caller observed 429 during the run and immediately generated a 1.04-second WAV after cleanup (artifacts/check-reading-disconnect.py and artifacts/studio-disconnect.log).
 
 Final E30 release acceptance: 605 characters through the shipped binary generated 117.03 seconds in 201.31 seconds. Physical NPU and GPU counts each advanced by 34, no fallback. The final per-user installer matched all 54 portable files, produced a 1.940-second GUI export at 1.25×, started audio playback, refused an occupied destination, and preserved the export on uninstall. See artifacts/studio-release-long/long.json, artifacts/studio-release-install.log and artifacts/安装 验证 o5_xiexv/result.json. The unpacked release is 946,045,645 bytes and installed size is 946,102,775 bytes. Setup 809,528,069 bytes, SHA-256 4f79c4619c46e320861316501acf20a6bcc403b64288776531a83b739d8bfb73. ZIP 811,358,424 bytes, SHA-256 b18810243233597e96d96225f3fa86f54bad6ba13176fd0d2f075f70d0424993. Moved E26 into artifacts/release-e26 and promoted the three verified E30 entries to dist. The post-move hashes are in artifacts/studio-promotion.log. For the two full suites run tools/check_long.py dist/EasyManbo-Mambo artifacts/new-long and tools/check_install.py dist/EasyManbo-Mambo-Setup.exe dist/EasyManbo-Mambo.zip.
+
+## E31 — Fresh pre-refactoring baseline
+
+Ran `./.venv/Scripts/python.exe -X utf8 tools/benchmark.py dist/EasyManbo-Mambo artifacts/refactor-e30-baseline --repeats 2` on the same physical Core Ultra 5 125H. Each route synthesized six short WAVs and one longer passage. Baseline manifest SHA-256 `1da16ab38a114cbec25fcbfba4747d84b958907b24f9457c4b7f6723b40e3114`. The archive and install sizes are in E30. There is no pre-completion playback in this version. The HTTP suite measures first response only after all synthesis finishes. RNG was uncontrolled for the latency sweep; retain the voice gates and independent comparisons in E23–E24.
+
+| Route | Ready (s) | Median short RTF | Long wall/audio (s) | Peak process working set (GiB) | Physical NPU/GPU calls |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CPU | 12.97 | 1.329 | 12.81 / 12.17 | 2.89 | 0 / 0 |
+| GPU + NPU + CPU | 10.80 | 1.355 | 13.82 / 12.57 | 3.12 | 11 / 10 |
+| GPU + CPU | 13.02 | 1.473 | 15.02 / 13.09 | 3.02 | 0 / 10 |
+| NPU + CPU | 10.35 | 1.351 | 13.80 / 12.57 | 2.94 | 11 / 0 |
+
+The two single-device fixtures omit the other plugin and reported the expected fallback. The full Intel path reported no fallback. Results are in `artifacts/refactor-e30-baseline/{cpu,intel,gpu,npu}/summary.json` with matched WAVs and per-request reports. Timing is sensitive to current thermal and host load; earlier E25 timings differ substantially.
+
+## E32 — Shared native transport and Studio acceptance
+
+`tools/check_stream.py` used real Mambo audio at 1.50×. The first playable segment arrived in 3.02 s and waveOut reported playback after 3.14 s. Synthesis ended at 13.49 s after four segments and two recovered underruns. Verified pause, sample-position seek, stop, stale take rejection, cancellation and immediate retry, successful short playback, synchronous close after cancellation, and every exported WAV min/max bin against the native envelope. Evidence in `artifacts/refactor-stream-r02/stream.json`.
+
+On the final portable Studio, `tools/check_studio.py PACKAGE/EasyManboStudio.exe artifacts/refactor-studio-final --screenshots` measured 2.23 s first playable PCM, 2.32 s first waveOut position and 10.65 s total synthesis (10.41 s audio, one recovered underrun). It exercised real playback during generation, pause/resume, keyboard seeking, native file-dialog export, cancellation with restoration of the previous take, repeated synthesis, CPU route selection and close during active generation. A separate native process returned exit 4 while Studio owned the same loopback port. The host's WebView2 158.0.4370.45 contributed 465 MB summed sampled child working sets, potentially counting shared pages more than once. Main process peak was 3.38 GB. The isolated test WebView data directory was 9.40 MB. Window screenshots are numbered in that folder, including 1060 × 750 and approximately 600 × 530 CSS pixels. Visual refinement shortened the device label at compact width and tightened the settings panel. A polling assertion initially misidentified the previous completed take as the short retry. Requiring a new take ID fixed the test. Tauri 2.11 with newer transitive dependencies failed compilation, and the coordinated 2.13 graph is locked.
+
+Optional WASAPI probe `tools/check_loopback.py PACKAGE artifacts/refactor-loopback-endpoint` captured the actual default OpenRun Pro 48 kHz render endpoint. The matched run measured 3.195 s first playable PCM, 3.240 s first device-reported samples, 3.240 s first matched audio signal and 16.013 s total synthesis. The recorded signal correlated .829 by waveform and .952 by envelope with the exported WAV. The first two probe attempts rejected unmatched system audio or poorly matched waveform windows. The final probe aligns the exported speech to the endpoint capture before estimating its onset. Acoustic sound pressure at the headphones was not measured.
+
+## E33 — Decoder handoff, ORT threads and output binding
+
+Profile `EASYMANBO_PROFILE` exposed the pinned engine's frontend, RoBERTa, GPU encoder, prefill, AR and VITS timings. `tools/profile_routes.py` added timed decoder feed, model and output phases plus process CPU seconds and WAV digests. At seed 4177, each configuration used two fresh processes over the same three utterances. The four-segment long sample was 10.81 s in the equivalent four-thread cases. The decoder helper took `const` tensors and `std::move` copied their entire buffers. Moving out of dead mutable outputs after reading the EOS flag changed no numerical operations. Two repetitions of all three WAVs were byte-identical to the control.
+
+| Four-segment sample | Four threads, copy | Four threads, move |
+| --- | ---: | ---: |
+| First playable audio | 3.122 s | 2.003 s |
+| Synthesis wall time | 15.561 s | 12.323 s |
+| Process CPU seconds | 4.445 s | 3.367 s |
+| Frontend / RoBERTa / GPU encoder | 2.2 / 164.8 / 16.9 ms | 2.1 / 165.8 / 15.1 ms |
+| AR prefill / loop / output handling inside loop | 1.327 / 11.415 / 2.284 s | 0.962 / 8.743 / 0.007 s |
+| VITS | 2.537 s | 2.352 s |
+| Maximum working set across the runs | 3.411 GB | 3.408 GB |
+
+The optimized CPU AR model time still accounted for 8.35 s on the matched passage. This includes ONNX Runtime tensor marshalling and graph operators, including the graph's sampling. The four-thread default won. Two threads took 15.92 s and changed hashes. Six threads took 14.78 s with matching hashes. In a separate matched repetition pair, predictive I/O binding took 13.94 s versus 12.72 s with ordinary allocation. Across the mixed-length corpus it retried invalid preallocated shapes and changed two of three WAV hashes. Retain four threads and ordinary allocation. To reproduce, configure `-DEASYMANBO_EXPERIMENTS=ON`, stage separately and run `tools/profile_routes.py PACKAGE OUTPUT --trials copy4 move4 move2 move6` or `--trials move4 bind4`. Raw evidence in `artifacts/refactor-profile-{trials,binding}`. Production compiles without comparison overrides.
+
+Physical StageGate on six held-out Mandarin utterances recorded seven NPU and six Arc calls, identical prompt codes and no fallback. The default placement is sequential: CPU normalizes text and prepares tensors, AI Boost evaluates RoBERTa, Arc evaluates the FP32 semantic encoder, and CPU executes prefill, autoregressive decoding and VITS. `tools/profile_accelerators.py` uses a real StageGate capture for Arc and a padded ordinary Mandarin sentence for AI Boost. Inference call wall time includes synchronization and any plugin-private transfers. Host input binding and output materialization are timed separately. See `artifacts/refactor-accelerators-counters.json` for physical kernel counters and timings. No direct device-bus transfer or power instrumentation was available.
+
+## E34 — Dual-interface packaging and fidelity
+
+The final stage is 952,659,665 bytes, including one copy of the model and native runtime. The ZIP is 813,501,966 bytes (SHA-256 `b5d7232b6cc957fb4d34e9216856ca8faadb7c11df6e08180ec48b4229c09031`). Setup is 811,649,410 bytes (SHA-256 `4dfacedbb1fbfa33f31e1575205e136dd8eeab6038282de9bfb96c7ec5903a45`). The installer matched all 58 portable files and installed 952,716,863 bytes. Both applications ran from a space and Unicode path, exported valid WAV and played audio using the Windows default device. An attempted reinstall into the occupied path returned 2, and uninstall preserved the user WAV byte-for-byte. Evidence in `artifacts/refactor-install.log` and `artifacts/安装 验证 _uzki8pj/result.json`.
+
+All voice and pre-existing runtime file hashes matched E30. Five WAVs at seed 4177 across the independent polyphonic, date, mixed-Latin, very short and long holdout were byte-identical between the actual staged E30 and final HTTP binaries. Reproduce `tools/seeded_speech.py PACKAGE OUTPUT --seeds 4177 --holdout` once per package. The matched WAVs are under `artifacts/refactor-seed-{e30,final}/4177`. The previous W8 result remains 10/11 byte-identical with the long-speech ASR gate missed. Keep compact encoders as local experiments. No blind human preference test was run.
+
+The final HTTP long-manuscript gate accepted a BOM/UTF-8-split chunked payload over 16 MiB and rejected oversized JSON, null, malformed and blank text. The 605-character request produced 117.15 s of speech in 146.54 s and advanced both physical device counters by 34 with no fallback. Timing overlaps other test workloads. Reproduce `tools/check_long.py PACKAGE artifacts/new-dual-long`. The Win32 profile regression loaded the prepared formant pack at a Unicode path, retained draft and 1.10× speed, and returned a 3.046 s WAV to PowerShell. The RF64 size-boundary and 40,000-task scheduler gates passed with only 4,096 bytes of scheduler growth after warmup.
+
+## E35 — Artifact inventory and cleanup
+
+Audited package paths, manifests, references and hardlink counts. Removed 7,443,099,318 logical bytes from eight inventoried paths. The two superseded previews matched `studio-final` on every file except their readily superseded executable. Six single-device fixture payloads were reproducible hardlinks, with some older plugin files holding the last links. Approximately 1.93 GB of uniquely allocated logical file data was removed. D: gained 2.84 GB during the operation while other tests also removed temporary files. Manifests and exact path lists are preserved in `artifacts/refactor-cleanup-{inventory,result}.json`. Source voices, authorized recordings, reference stages, reports, WAV evidence, release archives and licenses remain. Future `tools/benchmark.py` runs release omitted-plugin fixtures on exit.
+
+## E36 — Final four-route sweep and long desktop runs
+
+The final release four-route sweep repeated the same E31 corpus twice. Ready time measures a new process with the current Windows file and driver caches. Direct A/B evidence for the AR optimization is in E33. These HTTP results include normal RNG variation and differences in host load between suites.
+
+| Route | Median short RTF, E30 → dual | Ready seconds, E30 → dual | Peak working set, E30 → dual | Final NPU / GPU runs |
+| --- | ---: | ---: | ---: | ---: |
+| CPU | 1.329 → 1.299 | 12.97 → 11.97 | 2.889 → 2.889 GiB | 0 / 0 |
+| GPU + NPU + CPU | 1.355 → 1.259 | 10.80 → 15.85 | 3.122 → 3.124 GiB | 11 / 10 |
+| GPU + CPU | 1.473 → 1.421 | 13.02 → 14.63 | 3.018 → 3.020 GiB | 0 / 10 |
+| NPU + CPU | 1.351 → 1.044 | 10.35 → 10.81 | 2.943 → 2.944 GiB | 11 / 0 |
+
+The default Intel route finished the sweep's multi-segment passage in 10.26 s for 12.65 s of audio (RTF .811), versus 13.82 s for 12.57 s (RTF 1.099) in E31. The matched optimization trial is the stronger estimate. The full Intel route had no fallback and each omitted-plugin route reported the expected fallback. `tools/benchmark.py dist/EasyManbo-Mambo artifacts/new-dual-routes --repeats 2` reproduces the suite. Results in `artifacts/refactor-final-routes`.
+
+The separately instrumented OpenVINO requests reported `NPU` and `GPU.0`. RoBERTa NPU median input bind / infer and sync / output copy were 0.228 / 24.25 / 0.060 ms with 406 profiling records. The Arc semantic encoder measured 0.099 / 1.045 / 0.058 ms with 31 records. Profiling altered startup, especially NPU compilation, so these latencies come from a diagnostic run. See `artifacts/refactor-accelerators-counters.json`. Reproduce using `StageGate.exe PACKAGE/voice CAPTURES` then `tools/profile_accelerators.py PACKAGE CAPTURES/0 OUTPUT` with the product runtime on PATH. Plugin-private transfers remain included in infer-and-sync.
+
+Both packaged interfaces opened the same 605-character UTF-8 BOM file through their actual file pickers. Win32 exported 93.458 s at 1.25× and played the recording. Studio completed all 34 segments at 0.75×, exported 155.498 s, restored the editor draft and verified waveform coarsening past 81.92 s. Reproduce with `tools/check_gui.py PACKAGE/EasyManbo.exe --manuscript artifacts/refactor-full-manuscript.txt --port PORT --intel --out OUTPUT.wav` and `tools/check_studio.py PACKAGE/EasyManboStudio.exe OUTPUT --long`. The first Win32 file-mode harness timed out while enabling HTTP on the fixed test port. The reserved-port retry passed. Evidence in `artifacts/refactor-native-long-retry.log` and `artifacts/refactor-studio-long`.
+
+Promoted the verified three entries to `dist/` and moved the previous three-entry E30 release into `artifacts/release-e30/`. The archive, installer and all 58 installed payload hashes were verified after the move. See `artifacts/refactor-promotion.json`. The installer and portable archive grew by 2,121,341 and 2,143,542 bytes. The staged and installed footprints grew by 6,614,020 and 6,614,088 bytes. No additional downloads were necessary on this Windows 11 host. The Studio prerequisite on a machine without system WebView2 is Microsoft's Evergreen Runtime.
+
+The promoted package passed `tools/run_candidate.py dist/EasyManbo-Mambo artifacts/refactor-promoted-api` with a System32-only PATH. It accepted ordinary and edge-case Mandarin, both tempo endpoints and the existing model/voice/device endpoints. All 15 invalid-request cases and bounded contention passed. It completed 11 NPU and 9 GPU calls, zero fallback and zero application-directory growth.

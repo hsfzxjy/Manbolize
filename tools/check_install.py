@@ -44,6 +44,11 @@ def check(setup, archive):
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     check_gui(target / "EasyManbo.exe", user_file, port, True)
+    if (target / "EasyManboStudio.exe").is_file():
+        from check_studio import check as check_studio
+
+        check_studio(target / "EasyManboStudio.exe", trial / "studio")
+        report["studio"] = "PASS"
     with user_file.open("rb") as stream:
         expected = digest(stream)
     refused = subprocess.run(install, env=env, timeout=60)
