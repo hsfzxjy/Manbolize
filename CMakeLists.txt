@@ -12,20 +12,20 @@ list(FILTER GENIE_SOURCES EXCLUDE REGEX "/text/japanese")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/text/pinyin_table.cpp")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/pinyin_table.cpp"
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/pinyin_table.py" "${SDK}/src/text/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/pinyin_table.cpp"
-    DEPENDS tools/pinyin_table.py "${SDK}/src/text/pinyin_table.cpp" VERBATIM)
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/pinyin_table.py" "${SDK}/src/text/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/pinyin_table.cpp"
+    DEPENDS tools/build/pinyin_table.py "${SDK}/src/text/pinyin_table.cpp" VERBATIM)
 list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/engine/engine.cpp")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/v2_engine.cpp"
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/v2_frontend.py" "${SDK}/src/engine/engine.cpp" "${CMAKE_BINARY_DIR}/v2_engine.cpp"
-    DEPENDS tools/v2_frontend.py "${SDK}/src/engine/engine.cpp" VERBATIM)
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/v2_frontend.py" "${SDK}/src/engine/engine.cpp" "${CMAKE_BINARY_DIR}/v2_engine.cpp"
+    DEPENDS tools/build/v2_frontend.py "${SDK}/src/engine/engine.cpp" VERBATIM)
 list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/engine/t2s.cpp")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/v2_decode.cpp"
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/v2_decode.py" "${SDK}/src/engine/t2s.cpp" "${CMAKE_BINARY_DIR}/v2_decode.cpp"
-    DEPENDS tools/v2_decode.py "${SDK}/src/engine/t2s.cpp" VERBATIM)
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/v2_decode.py" "${SDK}/src/engine/t2s.cpp" "${CMAKE_BINARY_DIR}/v2_decode.cpp"
+    DEPENDS tools/build/v2_decode.py "${SDK}/src/engine/t2s.cpp" VERBATIM)
 list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/scheduler/scheduler.cpp")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/long_scheduler.cpp"
-    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/long_scheduler.py" "${SDK}/src/scheduler/scheduler.cpp" "${CMAKE_BINARY_DIR}/long_scheduler.cpp"
-    DEPENDS tools/long_scheduler.py "${SDK}/src/scheduler/scheduler.cpp" VERBATIM)
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/long_scheduler.py" "${SDK}/src/scheduler/scheduler.cpp" "${CMAKE_BINARY_DIR}/long_scheduler.cpp"
+    DEPENDS tools/build/long_scheduler.py "${SDK}/src/scheduler/scheduler.cpp" VERBATIM)
 add_library(voice_engine STATIC ${GENIE_SOURCES} "${CMAKE_BINARY_DIR}/long_scheduler.cpp" "${CMAKE_BINARY_DIR}/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/v2_engine.cpp" "${CMAKE_BINARY_DIR}/v2_decode.cpp")
 target_include_directories(voice_engine PUBLIC "${SDK}/include" PRIVATE "${SDK}/src" "${CMAKE_BINARY_DIR}/include" "${CMAKE_SOURCE_DIR}/.cache/ort/build/native/include")
 set(PROJECT_VERSION 0.5.0)
@@ -60,24 +60,24 @@ set_target_properties(EasyManbo PROPERTIES VS_DPI_AWARE "PerMonitor")
 
 
 
-add_executable(FreezeVoice EXCLUDE_FROM_ALL tools/freeze.cpp)
+add_executable(FreezeVoice EXCLUDE_FROM_ALL tools/conversion/freeze.cpp)
 target_compile_options(FreezeVoice PRIVATE /utf-8 /W4)
 target_link_directories(FreezeVoice PRIVATE "${ORT}")
 target_link_libraries(FreezeVoice PRIVATE voice_engine onnxruntime)
 add_custom_command(TARGET FreezeVoice POST_BUILD COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${ORT}/onnxruntime.dll" "$<TARGET_FILE_DIR:FreezeVoice>")
-add_executable(StageGate EXCLUDE_FROM_ALL tools/stage_gate.cpp src/intel.cpp)
+add_executable(StageGate EXCLUDE_FROM_ALL tests/hardware/stage_gate.cpp src/intel.cpp)
 target_compile_options(StageGate PRIVATE /utf-8 /W4)
 target_compile_definitions(StageGate PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(StageGate PRIVATE src "${OPENVINO_ROOT}/include")
 target_link_directories(StageGate PRIVATE "${ORT}" "${OPENVINO_ROOT}/libs")
 target_link_libraries(StageGate PRIVATE voice_engine onnxruntime openvino)
 
-add_executable(CheckRecording EXCLUDE_FROM_ALL tools/check_recording.cpp src/recording.cpp)
+add_executable(CheckRecording EXCLUDE_FROM_ALL tests/native/check_recording.cpp src/recording.cpp)
 target_compile_options(CheckRecording PRIVATE /utf-8 /W4)
 target_compile_definitions(CheckRecording PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_include_directories(CheckRecording PRIVATE src)
 target_link_libraries(CheckRecording PRIVATE ole32)
 
-add_executable(CheckScheduler EXCLUDE_FROM_ALL tools/check_scheduler.cpp)
+add_executable(CheckScheduler EXCLUDE_FROM_ALL tests/native/check_scheduler.cpp)
 target_compile_options(CheckScheduler PRIVATE /utf-8 /W4)
 target_link_libraries(CheckScheduler PRIVATE voice_engine psapi)

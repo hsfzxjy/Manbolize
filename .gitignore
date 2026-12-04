@@ -29,3 +29,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+
+# Local exploration and generated tooling caches
+/scratch/
+/.ruff_cache/
