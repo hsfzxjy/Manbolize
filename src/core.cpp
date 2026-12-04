@@ -13,6 +13,11 @@
 #include "playback.hpp"
 #include "service.hpp"
 #include "speech.hpp"
+#include "text/segmenter.hpp"
+
+namespace genie::text {
+std::vector<SegmentPrefix> synthesis_spans(std::string_view text, std::size_t max_chars);
+}
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -256,6 +261,61 @@ int em_generate(em_core* core, const char* source, int file, double speed, int a
         core->message.clear();
         core->playback.attach(take->audio, autoplay != 0, take->start);
         core->wake.notify_one();
+        return 1;
+    });
+}
+
+int em_segment_spans(const char* source, uint64_t capacity, uint64_t* pairs) noexcept {
+    try {
+        if (!source || (capacity && !pairs)) return -1;
+        auto spans = genie::text::synthesis_spans(source, speech_segment_chars);
+        for (size_t i = 0; i < std::min<uint64_t>(capacity, spans.size()); ++i) {
+            pairs[2 * i] = spans[i].skip;
+            pairs[2 * i + 1] = spans[i].end;
+        }
+        return spans.size() <= INT_MAX ? static_cast<int>(spans.size()) : -1;
+    } catch (...) {
+        return -1;
+    }
+}
+
+uint32_t em_segment_silence_ms() noexcept {
+    return static_cast<uint32_t>(genie::StreamOptions{}.sentence_silence_ms);
+}
+
+int em_render_segment(em_core* core, const char* source, double speed,
+                      const char* destination) noexcept {
+    return command(core, [&] {
+        if (!source || !*source || !destination || !(core->flags & EM_READY) ||
+            (core->flags & EM_GENERATING))
+            return 0;
+        auto path = absolute_path(destination);
+        core->worker = std::jthread([core, text = std::string(source), path = std::move(path), speed] {
+            {
+                std::lock_guard lock(core->mutex);
+            }
+            std::string failure;
+            try {
+                auto audio = core->speech->synth(
+                    {}, [core] { return core->cancel.load(); }, speed, {}, {}, {}, text);
+                if (!core->cancel) audio->save(path);
+            } catch (const std::exception& e) {
+                failure = e.what();
+            } catch (...) {
+                failure = "本地引擎出错。";
+            }
+            std::lock_guard lock(core->mutex);
+            core->flags &= ~(EM_GENERATING | EM_CANCELLING);
+            if (core->cancel) {
+                core->flags |= EM_CANCELLED;
+                core->message = "朗读已取消。";
+            } else {
+                core->message = std::move(failure);
+            }
+        });
+        core->cancel = false;
+        core->flags = (core->flags & ~EM_CANCELLED) | EM_GENERATING;
+        core->message.clear();
         return 1;
     });
 }

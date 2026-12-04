@@ -58,6 +58,15 @@ EM_CORE int em_http(em_core* core, uint32_t port) EM_NOEXCEPT;
 EM_CORE int em_waveform(em_core* core, uint64_t take, uint64_t stride, uint64_t offset,
                         uint32_t capacity, int16_t* pairs) EM_NOEXCEPT;
 
+// Studio's pure splitter writes up to capacity UTF-8 byte [begin,end) pairs and
+// returns the total required pair count, or -1 on failure.
+EM_CORE int em_segment_spans(const char* source, uint64_t capacity, uint64_t* pairs) EM_NOEXCEPT;
+// Render exactly one splitter unit to a private WAV without attaching it to playback.
+// EM_GENERATING remains set through file publication. A failure is reported in message.
+EM_CORE int em_render_segment(em_core* core, const char* source, double speed,
+                              const char* destination) EM_NOEXCEPT;
+EM_CORE uint32_t em_segment_silence_ms(void) EM_NOEXCEPT;
+
 #ifdef __cplusplus
 }
 #endif

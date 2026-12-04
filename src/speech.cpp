@@ -164,7 +164,8 @@ class Passages {
             if (!eof && end && decoded.find_first_not_of(L" \t\r\n　") != decoded.npos) {
                 size_t used = 0;
                 while (used < end) {
-                    auto cut = genie::text::complete_prefix(std::string_view(text).substr(used), 44);
+                    auto cut = genie::text::complete_prefix(std::string_view(text).substr(used),
+                                                            speech_segment_chars);
                     if (!cut.end || used + cut.end == end) break;
                     used += cut.end;
                 }
@@ -172,7 +173,7 @@ class Passages {
                 text.resize(end);
             }
             pending.erase(0, end);
-            if (!genie::text::split_for_synthesis(text, 44).empty()) return text;
+            if (!genie::text::split_for_synthesis(text, speech_segment_chars).empty()) return text;
         }
     }
 };
@@ -180,7 +181,8 @@ class Passages {
 std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<bool()>& cancelled,
                                          double speed, const std::function<void(size_t)>& progress,
                                          std::shared_ptr<Recording> audio,
-                                         const std::function<void(const short*, size_t)>& pcm) {
+                                         const std::function<void(const short*, size_t)>& pcm,
+                                         std::string_view exact_segment) {
     if (!std::isfinite(speed) || speed < 0.75 || speed > 1.5)
         throw Failure(400, "invalid_speed", "Speed must be between 0.75 and 1.50.");
     if (!ready) throw Failure(503, "not_ready", "Voice is loading or unavailable.");
@@ -190,7 +192,9 @@ std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<b
     auto start = Clock::now();
     double pcm_ms = 0;
     Passages source(std::move(input));
-    auto batch = source.next(interrupted);
+    if (interrupted()) throw Failure(408, "cancelled", "朗读已取消。");
+    const bool exact = !exact_segment.empty();
+    auto batch = exact ? std::string(exact_segment) : source.next(interrupted);
     if (batch.empty()) throw Failure(400, "invalid_text", "请输入要朗读的文字。");
     if (!audio) audio = std::make_shared<Recording>();
     using Sonic = std::unique_ptr<sonicStreamStruct, decltype(&sonicDestroyStream)>;
@@ -225,12 +229,13 @@ std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<b
     genie::SynthesisOptions options;
     options.language = genie::Language::Chinese;
     genie::StreamOptions segments;
-    segments.max_segment_chars = 44;
+    segments.max_segment_chars = exact ? 0 : speech_segment_chars;
     const auto before = devices.npu_runs.load() + devices.gpu_runs.load();
     size_t completed = 0;
     while (!batch.empty()) {
         auto expected =
-            completed + genie::text::split_for_synthesis(batch, segments.max_segment_chars).size();
+            completed +
+            (exact ? 1 : genie::text::split_for_synthesis(batch, segments.max_segment_chars).size());
         auto channel = engine->synthesize_streaming(batch, options, segments);
         try {
             auto deadline = std::chrono::steady_clock::now() + 180s;
@@ -278,7 +283,7 @@ std::shared_ptr<Recording> Speech::synth(TextReader input, const std::function<b
             if (profile.is_open()) profile << "{\"batch\":" << f->timing.to_json() << "}\n";
         }
         if (completed != expected) throw Failure(500, "incomplete_audio", "朗读未完成，请重新生成。");
-        batch = source.next(interrupted);
+        batch = exact ? std::string{} : source.next(interrupted);
         if (!batch.empty()) {
             std::array<short, 4800> silence{};
             write(silence.data(), static_cast<int>(silence.size()));

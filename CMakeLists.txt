@@ -33,7 +33,11 @@ list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/scheduler/scheduler.cpp")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/long_scheduler.cpp"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/long_scheduler.py" "${SDK}/src/scheduler/scheduler.cpp" "${CMAKE_BINARY_DIR}/long_scheduler.cpp"
     DEPENDS tools/build/long_scheduler.py "${SDK}/src/scheduler/scheduler.cpp" VERBATIM)
-add_library(voice_engine STATIC ${GENIE_SOURCES} "${CMAKE_BINARY_DIR}/long_scheduler.cpp" "${CMAKE_BINARY_DIR}/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/v2_engine.cpp" "${CMAKE_BINARY_DIR}/v2_decode.cpp")
+list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/text/segmenter.cpp")
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/segment_spans.cpp"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/segment_spans.py" "${SDK}/src/text/segmenter.cpp" "${CMAKE_BINARY_DIR}/segment_spans.cpp"
+    DEPENDS tools/build/segment_spans.py "${SDK}/src/text/segmenter.cpp" VERBATIM)
+add_library(voice_engine STATIC ${GENIE_SOURCES} "${CMAKE_BINARY_DIR}/long_scheduler.cpp" "${CMAKE_BINARY_DIR}/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/v2_engine.cpp" "${CMAKE_BINARY_DIR}/v2_decode.cpp" "${CMAKE_BINARY_DIR}/segment_spans.cpp")
 target_include_directories(voice_engine PUBLIC "${SDK}/include" PRIVATE "${SDK}/src" "${CMAKE_BINARY_DIR}/include" "${CMAKE_SOURCE_DIR}/.cache/ort/build/native/include")
 set(PROJECT_VERSION 0.5.0)
 set(PROJECT_VERSION_MAJOR 0)

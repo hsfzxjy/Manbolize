@@ -13,6 +13,7 @@
 
 using TextReader = std::function<size_t(char*, size_t)>;
 TextReader from_text(const std::string& text);
+inline constexpr size_t speech_segment_chars = 44;
 
 struct Devices {
     std::mutex mutex;
@@ -38,5 +39,6 @@ class Speech {
                                      double speed = 1.0,
                                      const std::function<void(size_t)>& progress = {},
                                      std::shared_ptr<Recording> audio = {},
-                                     const std::function<void(const short*, size_t)>& pcm = {});
+                                     const std::function<void(const short*, size_t)>& pcm = {},
+                                     std::string_view exact_segment = {});
 };
