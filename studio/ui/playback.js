@@ -36,6 +36,7 @@ class SegmentPlayback {
     }
 
     stop(state = "stopped") {
+        this.last = state === "stopped" ? null : this.cursor;
         this.epoch += 1;
         for (const clip of [this.current, this.next]) {
             if (clip) {
@@ -55,7 +56,7 @@ class SegmentPlayback {
     }
 
     get cursor() {
-        if (!this.active) return null;
+        if (!this.active) return this.last;
         if (!this.current) return { id: this.ids[this.index], seconds: 0 };
         const { id, at, offset, duration } = this.current;
         return {

@@ -64,7 +64,7 @@ Choose a complete package from [GitHub Releases](https://github.com/hsfzxjy/Manb
 
 - **Opening text files**. Paste text or click **打开文稿…** (_Open manuscript_) to import a UTF-8 `.txt` file. Studio imports into the current editable workspace. In Classic, the file is read directly, and **返回编辑** (_Back to editor_) restores the typed draft.
 - **Editing and cancellation**. Studio reuses audio for unaffected segments after you edit, and **取消生成** (_Cancel generation_) preserves completed takes. Use the menu beside generation to make a new take for a selection or regenerate the whole script. Classic cancellation restores its preceding completed recording.
-- **Storage and RF64**. Mono audio uses about **230 MB per hour**. Allow space for the takes and the export; long recordings exceeding the WAV size limit use **RF64**. Studio stores workspaces in `%LOCALAPPDATA%\local.easymanbo.studio\workspaces`, including when launched from a portable package.
+- **Storage and RF64**. Mono audio uses about **230 MB per hour**. Allow space for the takes and the export. Recordings exceeding the WAV size limit use **RF64**. Studio stores workspaces in `%LOCALAPPDATA%\local.easymanbo.studio\workspaces`, including when launched from a portable package.
 
 ---
 

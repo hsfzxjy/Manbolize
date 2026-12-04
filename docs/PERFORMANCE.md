@@ -29,6 +29,8 @@ The full Intel route had no fallback and the single-device cases reported expect
 
 The separate E36 plugin probe measured median inference and synchronization of 24.25 ms for RoBERTa on the NPU and 1.045 ms for the FP32 semantic encoder on Arc. Profiling affected startup. No direct bus transfer, system driver cache delta or energy measurement was made. The matching device reports and route results are retained locally under `artifacts/refactor-final-routes` and `artifacts/refactor-accelerators-counters.json`.
 
+Studio workspace measurements track first committed take, Web Audio progress, full generation, one-segment updates, and persistence separately. Compare first-audio timestamps using the same measurement point. For fidelity, compare assembled PCM and the inter-segment gaps with a seeded baseline at 1×. At other speeds, Studio applies Sonic per take and Classic and HTTP apply Sonic continuously. See the [workspace measurements and paired WAV](milestones/008-studio-workspaces.md#measurements).
+
 ## Compression evidence
 
 Compare deterministic parity where it applies, including phonemes, masking, prompt codes, tensor tolerance and the autoregressive trajectory. Validate actual WAV duration, clipping, silence, pronunciation and truncation. Compare same-text ASR edits and ECAPA similarity where useful, including numeral-format effects. Use blinded listening for prosody and voice identity. Freeze quality gates before choosing a smaller candidate. Count actual packed bytes and cache growth, and verify execution separately from storage precision.

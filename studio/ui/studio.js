@@ -78,13 +78,13 @@ function time(frames) {
 }
 
 function renderTransport() {
-    const cursor = playback.cursor;
-    const clip = clipById.get((cursor ?? seek)?.id);
-    ui.position.textContent = time((clip?.framesBefore ?? 0) + (cursor?.seconds ?? seek?.seconds ?? 0) * rate);
-    ui.available.textContent = time(totalFrames);
-    ui.play.disabled = !playback.active && !clips[0]?.take && !seek && !generatingHere();
+    const cursor = playback.active ? playback.cursor : seek ?? playback.cursor;
+    const clip = clipById.get(cursor?.id);
+    ui.position.textContent = time((clip?.framesBefore ?? 0) + (cursor?.seconds ?? 0) * rate);
+    ui.available.textContent = exact() ? time(totalFrames) : "—";
+    ui.play.disabled = !playback.active && (!exact() || !clips[0]?.take && !seek && !generatingHere());
     ui.play.textContent = playback.state === "paused" ? "继续播放" : playback.active ? "暂停" : "播放全文";
-    ui.stop.disabled = !playback.active && !seek;
+    ui.stop.disabled = !playback.cursor && !seek;
     const label = {
         playing: "播放中", waiting: "等待下一段音频", paused: "已暂停",
         ended: "播放完毕", gap: "在缺失文段处停止", stopped: totalFrames ? "已停止" : "无音频",
@@ -287,6 +287,7 @@ function changed() {
     ui.count.textContent = `${ui.text.value.length} 字符`;
     schedule();
     requestDecorations();
+    requestDraw();
     updateSelection();
     render();
 }
@@ -513,11 +514,14 @@ function draw() {
     ctx.fillRect(0, ruler - 1, width, 1);
     const scroll = ui["track-scroll"].scrollLeft;
     const chosen = new Set(selected);
-    const cursor = playback.cursor ?? seek;
+    const cursor = playback.active ? playback.cursor : seek ?? playback.cursor;
+    const provisional = exact() ? null : new Set(decorated.map(segment => segment.id));
+    const settingsChanged = settings?.speed !== workspace?.settings.speed || settings?.voice !== workspace?.settings.voice;
     const generating = generatingHere() ? job.segment : null;
     ctx.font = "11px 'Segoe UI', 'Microsoft YaHei UI'";
     for (let index = clipIndex(scroll); index < clips.length; index += 1) {
         const { segment, take, left, width: length } = clips[index];
+        const updating = provisional && (settingsChanged || !provisional.has(segment.id));
         const x = left - scroll;
         if (x >= width) break;
         const playing = cursor?.id === segment.id;
@@ -527,10 +531,10 @@ function draw() {
         ctx.fillStyle = "#3a4650";
         ctx.fillRect(x, 0, 1, height);
         ctx.fillStyle = "#bdc7d1";
-        ctx.fillText(`${index + 1}  ${take ? time(take.frames) : segment.id === generating ? "生成中" :
+        ctx.fillText(`${index + 1}  ${updating ? "更新中" : take ? time(take.frames) : segment.id === generating ? "生成中" :
             job.workspace === workspace?.id && job.failed?.includes(segment.id) ? "失败" : segment.stale ? "待更新" : "缺失"}`,
             x + 5, 16, length - 10);
-        if (!take) continue;
+        if (!take || updating) continue;
         const peaks = envelope.get(take.id);
         if (!envelope.has(take.id)) requestPeaks(workspace.id, take.id);
         const position = playing ? Math.min(length, cursor.seconds * rate / take.frames * length) : 0;

@@ -171,6 +171,10 @@ def check(exe, out, shots=False, long=False):
         )
         click("stop")
         sync("playback.state === 'stopped' && envelope.size === 4")
+        metrics["waveform_draw_ms"] = js(
+            "(() => {const start = performance.now(); for (let i = 0; i < 100; ++i) draw();"
+            "return (performance.now() - start) / 100;})()"
+        )
         shot("06-generated")
 
         original = [item["selected"] for item in full["segments"]]
@@ -178,6 +182,14 @@ def check(exe, out, shots=False, long=False):
         generated(0)
         assert js("ui.status.textContent.includes('无需生成')")
         assert js("workspace.segments.map(segment => segment.selected)") == original
+
+        edit("岸边", "ui.text.setSelectionRange(8, 10)")
+        assert saved()["segments"][1]["selected"] is None
+        click("play")
+        sync("playback.state === 'gap' && playback.cursor?.id === workspace.segments[0].id")
+        click("stop")
+        edit("河边", "ui.text.setSelectionRange(8, 10)")
+        assert saved()["segments"][1]["selected"] == original[1]
 
         edit("黄昏", "ui.text.setSelectionRange(0, 2)")
         changed = saved()
@@ -247,6 +259,26 @@ def check(exe, out, shots=False, long=False):
         assert saved()["segments"][0]["selected"] in [
             take["id"] for take in late["segments"][0]["takes"]
         ]
+        web.call(
+            "Input.dispatchKeyEvent",
+            type="keyDown",
+            key="y",
+            code="KeyY",
+            modifiers=2,
+            windowsVirtualKeyCode=89,
+        )
+        web.call(
+            "Input.dispatchKeyEvent",
+            type="keyUp",
+            key="y",
+            code="KeyY",
+            modifiers=2,
+            windowsVirtualKeyCode=89,
+        )
+        sync("ui.text.value.startsWith('午后')")
+        assert saved()["segments"][0]["selected"] is None
+        edit("清晨", "ui.text.setSelectionRange(0, 2)")
+        assert saved()["segments"][0]["selected"] is not None
 
         click("http")
         sync("!state.port")
@@ -313,6 +345,11 @@ def check(exe, out, shots=False, long=False):
         selected = js("workspace.segments.map(segment => segment.selected)")
         click("regenerate-all")
         sync("job.phase === 'running' && !!job.segment")
+        js(f"document.querySelector('[data-workspace={json.dumps(secondary)}]').click()")
+        sync(f"workspace.id === {json.dumps(secondary)} && !changing")
+        assert js(f"job.workspace === {json.dumps(workspace_id)} && validCount === 0")
+        js(f"document.querySelector('[data-workspace={json.dumps(workspace_id)}]').click()")
+        sync(f"workspace.id === {json.dumps(workspace_id)} && !changing")
         began = time.perf_counter()
         u.PostMessageW(hwnd, 0x10, 0, 0)
         assert proc.wait(timeout=25) == 0
@@ -362,7 +399,11 @@ def check(exe, out, shots=False, long=False):
         )
         metrics["mixed_version_frames"] = assembly(upgrade_export, folder / "audio", mixed, 4800)
         js(f"document.querySelector('[data-workspace={json.dumps(secondary)}]').click()")
-        wait(lambda: js(f"workspace.id === {json.dumps(secondary)}"))
+        wait(
+            lambda: js(
+                f"workspace.id === {json.dumps(secondary)} && !ui['delete-workspace'].disabled"
+            )
+        )
         js("ui['delete-workspace'].click(); ui['workspace-confirm'].click()")
         wait(lambda: js(f"workspace.id === {json.dumps(workspace_id)}"))
         assert not (data / f"workspace-{secondary}").exists()

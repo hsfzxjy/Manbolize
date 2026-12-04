@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     fs::{self, File, OpenOptions},
-    io::{self, BufWriter, Write},
+    io::{self, BufReader, BufWriter, Write},
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -400,7 +400,7 @@ fn save_json(path: &Path, data: &impl Serialize) -> Result<()> {
 }
 
 fn read_document(path: &Path, id: Uuid) -> Option<Document> {
-    let doc: Document = serde_json::from_reader(File::open(path).ok()?).ok()?;
+    let doc: Document = serde_json::from_reader(BufReader::new(File::open(path).ok()?)).ok()?;
     if doc.schema != SCHEMA || doc.id != id {
         return None;
     }
