@@ -68,12 +68,18 @@ h1, h2 { font-size: 13px; font-weight: 650; margin: 0; }
 #text .cm-content { padding: 15px 0; caret-color: var(--ink); }
 #text .cm-line { padding: 0 17px; }
 #text .cm-placeholder { color: #85919c; }
-.segment-even { background: #253037; }
-.segment-odd { background: #303036; }
-.segment-stale { text-decoration: underline #bd9e72 dotted; }
-.segment-generating { background: #413e31; }
-.segment-selection { background: #394955; }
-.segment-playing { background: #354e47; }
+.segment-text {
+    --segment-top: transparent;
+    --segment-bottom: transparent;
+    box-shadow: inset 0 1px var(--segment-top), inset 0 -2px var(--segment-bottom);
+    box-decoration-break: clone;
+}
+.segment-even { background-color: #326a5e; }
+.segment-odd { background-color: #5d4f7a; }
+.segment-stale { text-decoration: underline #edc08a dotted; }
+.segment-generating { --segment-bottom: #edc08a; }
+.segment-selection { --segment-top: #bec9e7; }
+.segment-playing { --segment-bottom: #a7f0d6; }
 .generation, .transport { min-height: 47px; padding: 7px 15px; justify-content: space-between; gap: 10px; background: var(--panel); border-top: 1px solid var(--line); }
 .popup { position: relative; }
 .popup summary { cursor: pointer; list-style: none; padding: 4px 9px; border: 1px solid var(--line); border-radius: 4px; background: #292e35; min-height: 29px; white-space: nowrap; }

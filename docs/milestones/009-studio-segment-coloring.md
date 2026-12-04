@@ -33,3 +33,11 @@ Replace the Studio textarea mirror with directly styled inline text elements. Pr
 The [compact screenshot](../../artifacts/studio-segment-coloring-validation/11-compact-multiple-workspaces.png) shows the styled inline text across several visual lines. The [Studio screenshot](../studio.png) shows selection and playback. Physical Windows IME entry remains unverified. The live suite exercised WebView2 composition and commit events.
 
 Reviewed all 295 pre-existing top-level entries in `artifacts/`, covering 2,143 files and 11,154,872,664 logical bytes. The 008 screenshots remain a comparison baseline. The profiles, packages, and existing measurements retain their uses. No additional obsolete outputs were identified. The new screenshots and timings are under `artifacts/studio-segment-coloring-validation`. Generated test workspaces and package staging remain under `scratch/`.
+
+### Palette refinement
+
+The first inline palette was too close to the dark editor canvas. Increase the fill contrast and separate adjacent units with teal and muted violet. Carry status through edge accents and the stale underline so the base fills remain visible. Rebuild locked Studio, then run the workspace check and inspect the compact and playing screenshots.
+
+PASS. Locked Cargo Release and the full workspace check passed with real Mandarin on Intel. The fill-to-canvas contrast ratios rose from 1.29 and 1.33 to 2.79 and 2.38. Text contrast on the new fills is 5.30 and 6.22. The [compact](../../artifacts/studio-segment-palette-validation/11-compact-multiple-workspaces.png) and [playing](../../artifacts/studio-segment-palette-validation/05-playing-during-generation.png) captures show wrapping and status accents.
+
+Reviewed 296 existing artifact entries. The previous palette captures remain useful for comparison. Kept the two new captures and timing report, with the test workspace under `scratch/`.
