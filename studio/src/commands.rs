@@ -117,7 +117,7 @@ impl Generation {
     }
 
     fn cancel(&mut self) {
-        if self.status.phase == "running" {
+        if self.status.phase == "running" && (!self.active.is_empty() || !self.pending.is_empty()) {
             self.status.phase = "cancelling";
             self.pending.clear();
             for (_, cancelled) in &self.active {

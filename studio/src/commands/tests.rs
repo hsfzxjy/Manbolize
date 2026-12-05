@@ -105,7 +105,9 @@ fn cancellation_removes_queued_work_before_active_calls_drain() {
     retry.claim(new_id).unwrap();
     retry.complete(id, new_order[0], || panic!("late callback published"));
     retry.complete(new_id, new_order[0], || Ok(true));
+    retry.cancel();
     assert_eq!(retry.status.done, 1);
+    assert_eq!(retry.status.phase, "running");
 }
 
 #[test]
