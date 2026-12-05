@@ -2,6 +2,8 @@
 
 const { invoke } = window.__TAURI__.core;
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
+const trackScroller = ui["track-scroll"];
+const zoomInput = ui["track-zoom"];
 const flags = { loading: 1, ready: 2, httpBusy: 128, intel: 256 };
 const rate = 32000;
 let state = { flags: flags.loading, profile: {} };
@@ -194,7 +196,7 @@ function applyView(view, replace = false) {
     workspace = view;
     if (replace) {
         editor.reset(view.script);
-        ui["track-scroll"].scrollLeft = 0;
+        trackScroller.scrollLeft = 0;
         settings = { ...view.settings };
         ui.speed.querySelector("[data-old]")?.remove();
         const standard = [...ui.speed.options].find(option => Number(option.value) === settings.speed);
@@ -382,7 +384,8 @@ function changeTake(segment, take, remove) {
 }
 
 function layoutTrack() {
-    const viewport = ui["track-scroll"].clientWidth;
+    const viewport = trackScroller.clientWidth;
+    const zoom = zoomInput.valueAsNumber / 100;
     const segments = workspace?.segments ?? [];
     const frames = segments.reduce((sum, segment) => sum + (selectedTake(segment)?.frames ?? 0), 0);
     const scale = Math.min(138, Math.max(68, (viewport - segments.length) * rate / Math.max(rate, frames)));
@@ -390,7 +393,8 @@ function layoutTrack() {
     let left = 0, framesBefore = 0, count = 0;
     clips = segments.map(segment => {
         const take = selectedTake(segment);
-        const width = take ? Math.max(60, Math.ceil(take.frames / rate * scale)) : 80;
+        const baseWidth = take ? Math.max(60, Math.ceil(take.frames / rate * scale)) : 80;
+        const width = Math.round(baseWidth * zoom);
         const clip = { segment, take, left, width, framesBefore };
         left += width;
         if (take) {
@@ -418,13 +422,28 @@ function clipIndex(x) {
     return low;
 }
 
+function zoomTrack(offset = trackScroller.clientWidth / 2) {
+    const position = trackScroller.scrollLeft + offset;
+    const index = clipIndex(position);
+    const clip = clips[index];
+    const value = `${zoomInput.value}%`;
+    ui["track-zoom-value"].textContent = value;
+    zoomInput.setAttribute("aria-valuetext", value);
+    layoutTrack();
+    if (clip) {
+        const fraction = (position - clip.left) / clip.width;
+        trackScroller.scrollLeft = clips[index].left + fraction * clips[index].width - offset;
+    }
+}
+
 function revealClip(id) {
     const clip = clipById.get(id);
     if (!clip) return;
-    const scroller = ui["track-scroll"];
-    if (clip.left < scroller.scrollLeft) scroller.scrollLeft = clip.left;
-    else if (clip.left + clip.width > scroller.scrollLeft + scroller.clientWidth) {
-        scroller.scrollLeft = Math.max(clip.left + clip.width - scroller.clientWidth, 0);
+    const { clientWidth, scrollLeft } = trackScroller;
+    const right = clip.left + Math.min(clip.width, clientWidth);
+    if (clip.left < scrollLeft) trackScroller.scrollLeft = clip.left;
+    else if (right > scrollLeft + clientWidth) {
+        trackScroller.scrollLeft = Math.max(right - clientWidth, 0);
     }
 }
 
@@ -466,7 +485,7 @@ function draw() {
     ctx.fillRect(0, 0, width, ruler);
     ctx.fillStyle = "#353b43";
     ctx.fillRect(0, ruler - 1, width, 1);
-    const scroll = ui["track-scroll"].scrollLeft;
+    const scroll = trackScroller.scrollLeft;
     const chosen = new Set(selected);
     const cursor = playback.active ? playback.cursor : seek ?? playback.cursor;
     const provisional = exact() ? null : new Set(decorated.map(segment => segment.id));
@@ -695,9 +714,23 @@ ui.play.onclick = play;
 ui.stop.onclick = () => { seek = null; playback.stop(); };
 ui.audition.onclick = () => { seek = null; playback.start(selected); };
 ui.takes.ontoggle = renderTakes;
-ui["track-scroll"].addEventListener("scroll", requestDraw);
+zoomInput.oninput = () => zoomTrack();
+trackScroller.addEventListener("scroll", requestDraw);
+trackScroller.addEventListener("wheel", event => {
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
+        event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? trackScroller.clientWidth : 1;
+    const delta = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * unit;
+    event.preventDefault();
+    if (event.ctrlKey) {
+        const previous = zoomInput.valueAsNumber;
+        zoomInput.valueAsNumber = Math.round(previous - delta / 10);
+        if (previous !== zoomInput.valueAsNumber) zoomTrack(event.clientX - trackScroller.getBoundingClientRect().left);
+    } else {
+        trackScroller.scrollLeft += delta;
+    }
+}, { passive: false });
 ui.wave.onpointerdown = event => {
-    const x = event.offsetX + ui["track-scroll"].scrollLeft;
+    const x = event.offsetX + trackScroller.scrollLeft;
     if (x >= clipWidth) return;
     const index = clipIndex(x);
     const clip = clips[index];
@@ -711,7 +744,7 @@ ui.wave.onpointerdown = event => {
         requestDraw();
     }
 };
-ui["track-scroll"].onkeydown = event => {
+trackScroller.onkeydown = event => {
     const index = clipById.get(selected[0])?.index ?? 0;
     const move = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: clips.length - 1 }[event.key];
     if (move === undefined || !clips.length) return;

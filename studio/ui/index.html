@@ -76,6 +76,11 @@
             <div class="panel-bar">
                 <h2 id="timeline-title">录音</h2>
                 <div class="commands">
+                    <div class="track-zoom">
+                        <label for="track-zoom">波形缩放</label>
+                        <input id="track-zoom" type="range" min="50" max="400" value="100" aria-valuetext="100%">
+                        <span id="track-zoom-value" aria-hidden="true">100%</span>
+                    </div>
                     <button id="audition" disabled>试听文段</button>
                     <details id="takes" class="popup">
                         <summary>样本</summary>
