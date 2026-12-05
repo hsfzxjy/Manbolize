@@ -16,9 +16,11 @@ $py = '.venv/Scripts/python.exe'
 
 The output directory must be new. Use `--prepared-voice artifacts/mambo-reference-voice` for a local candidate using a verified pre-staging pack. The official path either regenerates voice from pinned originals or downloads and verifies the published ZIP. Conversion intermediates are temporary. The pinned source cache remains available for retries. A saved official plan can be built locally with `python -m tools.packaging.release build PLAN.json OUTPUT`. Compatible reuse through GitHub CLI requires access to the repository. Verify and extract an already downloaded archive with `python -m tools.packaging.release unpack-voice RELEASE.json VOICE.zip OUTPUT/voice`.
 
+To check the resulting installer, use the test-account setup in [Build](BUILD.md#test-entry-points) and run `python -m tests.integration.check_release_install scratch/local-release/assets v2026-12-04-00 scratch/local-release-check`. This compares installed and portable files, synthesizes Mandarin on CPU and exercises update and rollback fixtures.
+
 The [Mambo input lock](../tools/conversion/mambo-inputs.json) records the v1.2.1 Mambo checkpoints, reference and transcript from Tsukimisaka/MamboTTS, the pinned Genie ONNX inputs, GPT-SoVITS CPU reference weights and g2pW, and the template, oracle and dictionary source revisions. The [voice record](voices/mambo.txt) and [runtime notices](notices/Voice-and-runtime.txt) track code, model and recording provenance separately. [Model preparation](MAMBO.md) documents the graph transformations and physical accelerator gates. The release path captures native CPU tensors, compares against the upstream CPU reference, specializes the same graphs and runs final real-Mandarin parity checks. Releases retain the conservative encoder and the existing packed FP16 and sampler configuration.
 
-The official workflow pins the source, model resources, Actions, conversion packages, Rust compiler and Cargo dependencies. The hosted Windows image, SDK and redistributable servicing versions can change. Validation compares payload integrity and inference behavior. Build processes use a fresh stage and may produce different binary or archive bytes on different hosts.
+The official workflow pins the source, model resources, Actions, conversion packages, Rust compiler and Cargo dependencies. The hosted Windows image, SDK and redistributable servicing versions can change. Validation compares payload integrity and inference behavior. Build processes use a fresh stage and may produce different binary or archive bytes on different hosts. Keep the temporary directory creation before loading the CPU oracle's scientific Python dependencies. A clean checkout has no pre-existing conversion temp directory.
 
 ## Version and compatibility
 
@@ -46,7 +48,7 @@ Field values are provenance. History checks compare the effective sequences and 
 | `voice-ref-<voice-version>.txt` | On a compatible release, names and links directly to the release containing the actual voice ZIP. |
 | `release.json` | A versioned schema for the release and its assets. |
 
-Setup verifies its payload before making changes. An update verifies the existing voice identity, file sizes and SHA-256 digests. Missing, unidentified and incompatible data require the complete package. Installers journal the replacement of owned files, check for running applications, preserve user-created files and remove obsolete owned files. If an installation is interrupted, run the same installer again to recover the file set. Setup errors in silent mode are recorded in `%TEMP%\Manbolize-<version>-<mode>-error.log`.
+Setup verifies its payload before making changes. An update verifies the existing voice identity, file sizes and SHA-256 digests. Missing, unidentified and incompatible data require the complete package. Installers journal the replacement of owned files, check for running applications, preserve user-created files and remove obsolete owned files. The process check must find the native x64 apps from the x86 Setup stub, including a Classic process running the listener. If an installation is interrupted, run the same installer again to recover the file set. Setup errors in silent mode are recorded in `%TEMP%\Manbolize-<version>-<mode>-error.log`.
 
 Studio workspaces and takes live in `%LOCALAPPDATA%\local.easymanbo.studio\workspaces`, independently of all package inventories. Application updates, voice replacement and uninstall leave this directory available to Studio. The workspace schema and take provenance are separate from the released voice compatibility ID. See [workspace data](ARCHITECTURE.md#user-data-format).
 
@@ -71,3 +73,16 @@ python -c 'from tools.packaging.github_release import approval_digest; print(app
 The approval digest combines the SHA-256 of the rights text and input lock with LF line endings. Refresh approval when either changes.
 
 Once the workflow is on the default branch and approval is in place, open **Actions → Manbolize release → Run workflow** on that branch, or let the next schedule run it. Inspect the resulting tag, five assets and release notes. The [GitHub release API](https://docs.github.com/en/rest/releases/releases) describes draft visibility and the publication fields.
+
+## Historical package validation
+
+The E30 long-manuscript and first dual-interface packages are reference points for [historical performance measurements](PERFORMANCE.md#historical-native-baselines). Their development-host installer checks matched the portable payload in a Unicode destination, rejected an occupied destination and preserved the user's exported WAV on uninstall.
+
+| Baseline | Setup SHA-256 | Portable ZIP SHA-256 |
+| --- | --- | --- |
+| E30 at `73bed8d` | `4f79c4619c46e320861316501acf20a6bcc403b64288776531a83b739d8bfb73` | `b18810243233597e96d96225f3fa86f54bad6ba13176fd0d2f075f70d0424993` |
+| Dual-interface at `3654f95` | `4dfacedbb1fbfa33f31e1575205e136dd8eeab6038282de9bfb96c7ec5903a45` | `b5d7232b6cc957fb4d34e9216856ca8faadb7c11df6e08180ec48b4229c09031` |
+
+E26 retained NSIS zlib and ZIP Deflate. Solid LZMA saved 29,628,660 bytes and increased silent installation time from 8.85 s to 110.03 s, above the 20 s allowance for added time. To repeat the comparison, stage a common payload and change only NSIS to `SetCompressor /FINAL /SOLID lzma` for the alternate installer. Time silent installs into separate Unicode destinations and compare SHA-256 for every installed file.
+
+The CalVer rehearsal at `cf228fa` tested a skipped-sequence update, running-process refusal, locked-file rollback, obsolete-file removal and preservation of existing voice files and user settings. The first public release built from `8ca91e9361852019e958e6c186f34fc2e8dc87c8` passed the hosted Windows Mandarin CPU installation check. Its release JSON provides the asset identities and hashes. [Manbolize v2026-12-04-01](https://github.com/hsfzxjy/Manbolize/releases/tag/v2026-12-04-01)

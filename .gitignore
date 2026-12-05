@@ -1,4 +1,5 @@
 /.codex*
+/.work/
 
 # Build and local artifacts
 /build*/

@@ -27,6 +27,8 @@ cargo build --manifest-path studio/Cargo.toml --release --locked -j 4
 
 CMake builds the native engine and application from `src/` and pinned dependencies in `.cache/`. The scripts under [tools/build](../tools/build) are its upstream source generators and bootstrap. Cargo uses the checked-in Studio lockfile. The package stage reads native binaries from `build/Release`, Studio from `studio/target/release`, and app-local MSVC runtime 14.44.35112 from the tested VS Build Tools installation. Python and Rust are development dependencies.
 
+Build Genie from the pinned sources. The upstream v0.5.0 Windows archives used the debug CRT and failed Release linking. The pinyin generator splits oversized string literals for MSVC. Update the Tauri dependency graph together and verify the resulting lockfile with a locked Release build.
+
 Use a verified local pack at `artifacts/mambo-reference-voice` or follow [model preparation](MAMBO.md) to produce one. Weights, graph inputs and reference sources are pinned by revision and digest. Downloads retain partial files for retry.
 
 ## Build a development distribution
@@ -42,11 +44,11 @@ $package = "$candidate/Manbolize-Mambo"
 
 Use a new stage. The same staged inventory supplies the offline, non-elevated NSIS installer and portable ZIP. Preserve the last verified distribution in `dist/` until the candidate passes. Setup requires an empty target. `--native-only` on the staging command can build a development fixture without Studio. Public voice distribution requires a separate rights check. See the [voice record](voices/mambo.txt).
 
-Setup registers one Start Menu folder and one Installed Apps entry per edition for the current user. The most recent installation of an edition owns those entries. Older directories can still be launched and uninstalled directly. The uninstaller leaves user-created files in place.
+Setup defaults to `%LOCALAPPDATA%\Manbolize\Mambo` or `%LOCALAPPDATA%\Manbolize\Preview` and registers one Start Menu folder and one Installed Apps entry per edition for the current user. The most recent installation of an edition owns those entries. Older directories can still be launched and uninstalled directly. The uninstaller leaves user-created files in place. For a first CalVer install alongside a legacy installation, use a fresh directory. See [release package compatibility](RELEASE.md#packages-and-installation).
 
 ## Regenerate the app icons
 
-The [vector master](../studio/ui/manbolize.svg) also supplies the Studio toolbar and the README logo. The Win32 and Studio executables and NSIS use the committed multi-size ICO. Studio also lists the 256 px PNG in its bundle configuration. The NSIS welcome and finish pages use the generated BMP. To regenerate the assets after editing the SVG, use Node and the pinned development-only renderer.
+The [vector master](../studio/ui/manbolize.svg) also supplies the Studio toolbar and the README logo. The Win32 resources in [window.rc](../src/window.rc), Studio and NSIS use the committed [multi-size ICO](../studio/icons/manbolize.ico). Studio also lists the [256 px PNG](../studio/icons/manbolize.png) in its bundle configuration. The NSIS welcome and finish pages use the generated [wizard BMP](../packaging/manbolize-wizard.bmp). To regenerate or verify the assets after editing the SVG, use Node and the pinned development-only renderer.
 
 ```powershell
 npm install --prefix scratch/manbolize-brand-tools --save-exact --ignore-scripts @resvg/resvg-js@2.6.2
@@ -54,9 +56,9 @@ node tools/build/brand_icons.cjs scratch/manbolize-brand-tools/node_modules/@res
 node tools/build/brand_icons.cjs scratch/manbolize-brand-tools/node_modules/@resvg/resvg-js --check
 ```
 
-## Test entry points
+## Regenerate the Studio editor
 
-Studio's pinned editor bundle and its notices are checked in with the application. Regenerating them after a dependency change uses Node and npm. Run these commands from the repository root.
+Cargo embeds the checked-in [CodeMirror 6 bundle](../studio/ui/codemirror.js). Use Node and npm when changing the editor dependencies or bundle recipe. The [npm lockfile](../studio/editor/package-lock.json) pins CodeMirror and esbuild. The recipe regenerates both the bundle and its [license notices](../studio/licenses/editor-notices.txt), and `npm run check` compares both against the tracked files.
 
 ```powershell
 Push-Location studio/editor
@@ -65,6 +67,10 @@ npm run build
 npm run check
 Pop-Location
 ```
+
+## Test entry points
+
+Match validation to the affected surfaces. Use link, anchor and reference checks for documentation, focused UI or regression checks for local changes, and model, performance, installer or integration checks when the corresponding behavior changes. For design and release acceptance, follow the applicable gates in [Product](PRODUCT.md), [Performance](PERFORMANCE.md) and [Release engineering](RELEASE.md). The commands below are entry points for those checks.
 
 Check Python with `ruff check tools tests benchmarks` and `ruff format --check tools tests benchmarks`. Check Studio with `cargo fmt --manifest-path studio/Cargo.toml --check`, `node --check studio/ui/editor.js` and `node --check studio/ui/studio.js`. Use the tracked C++ formatting rules in `.clang-format` for native source edits.
 
@@ -76,7 +82,7 @@ build/Release/CheckScheduler.exe
 build/Release/CheckRecording.exe artifacts/recording-retest.wav
 ```
 
-Use a new WAV filename for each recording check. These probes cover bounded scheduler task history, RIFF/RF64 and exported bytes. The default native build does not package the probes.
+Use a new WAV filename for each recording check. The scheduler probe checks that private commit grows by no more than 4 MiB after warmup and 40,000 tasks. The recording probe covers RIFF/RF64 and exported bytes. The default native build does not package the probes.
 
 Package integration checks launch the actual executables with an available voice. Use fresh output paths. The GUI and installer checks need an interactive Windows desktop. The installer check installs and removes shell entries for its edition, so run it under a test account where those entries are absent. Studio needs WebView2. The Studio and installer checks use the Python test packages below. Run interactive checks sequentially so their dialogs do not compete for focus.
 
@@ -121,5 +127,6 @@ cargo test --manifest-path studio/Cargo.toml --release --locked
 | `build/`, `studio/target/`, `dist/` | Ignored build outputs and verified local distribution. |
 | `artifacts/` | Ignored prepared profiles, named candidates, retained rollback and intentional validation evidence. |
 | `scratch/` | Ignored exploratory scripts, logs, screenshots and temporary validation stages. |
+| `.work/` | Ignored plans, checkpoints and handoff notes when useful. Keep active working records with their worktree and retain them while they support recovery. |
 
-Keep secrets, model weights, user media, build outputs and raw profiling dumps out of Git. Retain published measurements with their inputs and hashes. Before discarding generated material, check named and dynamically discovered dependencies, compare manifests where applicable, and preserve irreplaceable source material, valuable reproductions and working baselines. Review newly generated files at milestone completion.
+Keep secrets, model weights, user media, build outputs and raw profiling dumps out of Git. Retain published measurements with their inputs and hashes. For routine tasks, review the temporary files they create and remove those with no continuing use. Broaden the review across `artifacts/`, `dist/` or `scratch/` when a release, substantial implementation, exploration, cleanup request or accumulation of obsolete outputs warrants it. Before discarding material, check named and dynamically discovered dependencies, compare manifests where applicable, and preserve irreplaceable inputs, user data, active worktree and build resources, valuable baselines and reproduction evidence. Recheck any workflow affected by cleanup.

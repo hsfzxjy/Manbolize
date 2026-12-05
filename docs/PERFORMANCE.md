@@ -4,19 +4,21 @@
 
 Use a pinned package, voice and runtime. Record source, graph and weight hashes, hardware, drivers, settings and seed when controllable. Compare the same real Mandarin text, speed and sampling settings. Include short and multi-segment inputs, polyphonic words, punctuation, dates, numerals and mixed Latin text. Keep calibration separate from holdout. Track each stage, first playable PCM and device position, full latency, real-time factor (elapsed/audio), failures, peak working set, download and installed sizes, and first-run cache growth. Separate fresh-process readiness from cached starts and record run count and variability. Identify actual device execution and fallbacks. Only report energy or device transfers from reliable instrumentation.
 
+Set `$package` to a verified staged or extracted package as in [Build](BUILD.md#build-a-development-distribution). Use fresh output paths.
+
 ```powershell
-& $py -m benchmarks.benchmark dist/Manbolize-Mambo artifacts/new-dual-routes --repeats 2
-& $py -m benchmarks.seeded_speech dist/Manbolize-Mambo artifacts/new-dual-holdout --seeds 4177 --holdout
-& $py -m benchmarks.profile_routes dist/Manbolize-Mambo artifacts/new-profile --trials move4 cpu gpu npu
+& $py -m benchmarks.benchmark $package artifacts/new-dual-routes --repeats 2
+& $py -m benchmarks.seeded_speech $package artifacts/new-dual-holdout --seeds 4177 --holdout
+& $py -m benchmarks.profile_routes $package artifacts/new-profile --trials move4 cpu gpu npu
 ```
 
 The four-route script launches a fresh process per route with a System32-only PATH. Single-device cases omit the other plugin using temporary hardlinks. HTTP timings end after synthesis. For first audio and transport use the GUI and endpoint checks in [Build](BUILD.md#test-entry-points). For stage timings set `MANBOLIZE_PROFILE` to an absolute NDJSON path, or use the seeded profiler. Compare copy, thread and I/O binding variants with `-DMANBOLIZE_EXPERIMENTS=ON` and stage that build separately. Use `--trials copy4 move4 move2 move6` or `--trials move4 bind4`. Build distributions with `MANBOLIZE_EXPERIMENTS=OFF`.
 
 For plugin profiling set the package directory on PATH, then run `build/Release/StageGate.exe PACKAGE/voice CAPTURES` and `python -m benchmarks.profile_accelerators PACKAGE CAPTURES/0 OUTPUT.json`. Use a real input capture. The inference wall time includes synchronization and plugin-private transfers. The diagnostic does time host binding and output materialization separately.
 
-## Representative measured baseline
+## Historical native baselines
 
-E31 and E36 ran on a Core Ultra 5 125H, Windows 11 build 22631, 32 GiB RAM, Intel Arc driver 32.0.101.9175, AI Boost 32.0.100.5540, OpenVINO 2026.3.1 and native ONNX Runtime 1.31.0. Each route used two repetitions of three short phrases and one multi-segment passage. The compared stages were the retained [E30 rollback](milestones/003-long-manuscripts.md) and [promoted dual-interface release](milestones/004-shared-core-and-studio.md). RNG was unseeded for the route sweep.
+E31 and E36 ran on a Core Ultra 5 125H, Windows 11 build 22631, 32 GiB RAM, Intel Arc driver 32.0.101.9175, AI Boost 32.0.100.5540, OpenVINO 2026.3.1 and native ONNX Runtime 1.31.0. Each route used two repetitions of three short phrases and one multi-segment passage. The sweep compared the E30 long-manuscript package at `73bed8d` with the first native and Studio distribution at `3654f95`. See [historical package identities](RELEASE.md#historical-package-validation). RNG was unseeded for the route sweep.
 
 | Route | Median short RTF E30 → dual | Ready seconds E30 → dual | Peak working set E30 → dual | Final NPU / GPU calls |
 | --- | ---: | ---: | ---: | ---: |
@@ -27,9 +29,23 @@ E31 and E36 ran on a Core Ultra 5 125H, Windows 11 build 22631, 32 GiB RAM, Inte
 
 The full Intel route had no fallback and the single-device cases reported expected fallback. Its long passage took 10.26 s for 12.65 s of audio. The matched four-segment seed-4177 trial (E33) is the stronger estimate of the decoder change. Removing copies reduced first playable PCM from 3.122 to 2.003 s, synthesis from 15.561 to 12.323 s, and process CPU time from 4.445 to 3.367 s with identical WAVs. Two threads changed hashes and were slower. Six matched the hashes and were slower. Predictive I/O binding retried invalid shapes, was slower on the matched run and changed two of three mixed-length WAVs. Keep four threads and ordinary allocation.
 
-The separate E36 plugin probe measured median inference and synchronization of 24.25 ms for RoBERTa on the NPU and 1.045 ms for the FP32 semantic encoder on Arc. Profiling affected startup. No direct bus transfer, system driver cache delta or energy measurement was made. The matching device reports and route results are retained locally under `artifacts/refactor-final-routes` and `artifacts/refactor-accelerators-counters.json`.
+The separate E36 plugin probe measured median inference and synchronization of 24.25 ms for RoBERTa on the NPU and 1.045 ms for the FP32 semantic encoder on Arc. Profiling affected startup. E32 measured 2.23 s to playable PCM and 2.32 s to an advancing waveOut position. A separate render endpoint probe observed its first actual signal at 3.24 s. Compare these timing points separately.
 
-Studio workspace measurements track first committed take, Web Audio progress, full generation, one-segment updates, and persistence separately. Compare first-audio timestamps using the same measurement point. For fidelity, compare assembled PCM and the inter-segment gaps with a seeded baseline at 1×. At other speeds, Studio applies Sonic per take and Classic and HTTP apply Sonic continuously. See the [workspace measurements and paired WAV](milestones/008-studio-workspaces.md#measurements).
+The upstream comparison truncated around 60 s. E30 processed the 605-character manuscript over HTTP in full, producing 117.03 s of speech with 34 physical calls per accelerator and zero fallback. A CPU disconnect test released the spools and immediately recovered the synthesis slot. Retiring completed scheduler records brought private commit growth from about 12.6 MB to within the 4 MiB gate in the 40,000-task probe. Use `tests.integration.check_long` and `CheckScheduler` to reproduce the current checks. The archived commands and measurements for E02–E37 are available via `git show d2ff00a:worklog/EXPERIMENTS.md`.
+
+## Studio workspace and editor measurements
+
+Measure first committed take, Web Audio progress, full generation, one-segment updates and persistence separately using the [Studio checks](BUILD.md#test-entry-points). At 1×, compare assembled PCM and the inter-segment gaps with a seeded baseline. Studio applies Sonic per take at other speeds. Classic and HTTP apply it continuously.
+
+The historical seeded comparison after adding workspaces used the CalVer rehearsal at `cf228fa` and the workspace version at `e09ddd4`. HTTP and Studio exported the same four-segment, 10.93 s WAV at 1× with seed 4177 and made five NPU and four GPU calls each. Its SHA-256 was `872f48605e092ed7af72b0ebc62504e23534f521dc46dbff02f2e44cc877d926`. The result covered the boundaries of the Mandarin passage in [the streaming check](../tests/integration/check_stream.py). Workspace runs committed the first take in 2.25–3.19 s, and one local regeneration took 2.04 s. Buffering metadata reads reduced the same 7,200-segment reopen fixture from 1.58 s to 10.95 ms.
+
+The switch to inline CodeMirror marks at `099d450` increased the Studio executable by 81,920 bytes and the staged payload by 92,682 bytes including notices. The 108,900-code-unit paste reached native segmentation in 0.586 s in the editor trial, compared with 0.379 s in the earlier workspace run. These figures describe historical stages and their test inputs. See the archived tables via `git show 6592f69:docs/milestones/008-studio-workspaces.md` and `git show 6592f69:docs/milestones/009-studio-segment-coloring.md`.
+
+## Reference alignment
+
+The [formant reproduction workflow](MAMBO.md#reproduce-the-development-formant-profile) uses the upstream 20240821v2 CPU oracle. In the matched-input trials at `ddb00db`, zero-based positional indices reduced encoder relative L2 from .153–.157 to about 1.8e-7 or below. Reference punctuation and quiet padding yielded 141 prompt codes. Fixed acoustic style matched the reference means and log-scales within 2.57e-7. Explicit FP32 on Arc restored prompt-code parity. Independently prepared formant holdouts matched target phones and prompt codes, with encoder relative L2 .000731–.000928.
+
+The first fixed HuBERT conversion preserved all 205,056 captured float32 values and removed roughly 188 MB of reference-only data. Mambo E16 matched target phones and prompt codes with encoder relative L2 .000612–.000814 and ran seven physical NPU and six GPU calls. The later cold CalVer conversion recorded final encoder relative L2 below .000263 and matched all five seed-4177 holdout WAVs against the rebrand baseline. See [model preparation](MAMBO.md) for the conversion and physical device gates.
 
 ## Compression evidence
 
