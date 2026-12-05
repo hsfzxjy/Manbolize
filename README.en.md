@@ -73,7 +73,7 @@ Releases follow the `vYYYY-MM-DD-NN` CalVer format and can be downloaded from [G
 
 - **Opening Text Files**: Paste text directly, or click **打开文稿…** (_Open manuscript_) to import a UTF-8 `.txt` file. Studio imports the file into your current editable workspace; Classic reads the file directly, where **返回编辑** (_Back to editor_) restores your previous typed draft.
 - **Incremental Edits & Cancellation**: After you edit a script, Studio reuses audio for unaffected segments, and **取消生成** (_Cancel generation_) preserves completed takes. Use the menu beside the generation button to create a new take for a selection or regenerate the entire script. In Classic, canceling restores the previous completed recording.
-- **Storage & RF64**: Mono audio uses roughly **230 MB per hour**, so leave adequate disk space for both takes and the final export. Recordings exceeding standard WAV size limits automatically use **RF64**. Studio stores workspaces in `%LOCALAPPDATA%\local.easymanbo.studio\workspaces`, including when launched from the portable edition.
+- **Storage & RF64**: Mono audio uses roughly **230 MB per hour**, so leave adequate disk space for both takes and the final export. Recordings exceeding standard WAV size limits automatically use **RF64**. Studio stores workspaces in `%LOCALAPPDATA%\local.manbolize.studio\workspaces`, including when launched from the portable edition.
 
 ---
 

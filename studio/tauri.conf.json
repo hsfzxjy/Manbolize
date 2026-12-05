@@ -1,7 +1,7 @@
 {
   "productName": "Manbolize Studio",
   "version": "0.0.0",
-  "identifier": "local.easymanbo.studio",
+  "identifier": "local.manbolize.studio",
   "build": { "frontendDist": "ui" },
   "app": {
     "withGlobalTauri": true,
