@@ -102,6 +102,36 @@ def check(exe, out, shots=False, long=False, require_parallel=False):
         def saved():
             return sync("exact() && workspace")
 
+        def check_palette(*tones):
+            sync(
+                f"""(() => {{
+                const tones = {json.dumps(tones)};
+                const marks = clips.map(({{segment}}, index) => ui.text.querySelector(
+                    `.segment-${{tones[index]}}[data-segment="${{segment.id}}"]`
+                ));
+                return marks.length === tones.length && marks.every(Boolean);
+            }})()""",
+                10,
+            )
+            assert js("""(() => {
+                const originalScroll = trackScroller.scrollLeft;
+                const ctx = new OffscreenCanvas(1, 1).getContext('2d', {willReadFrequently: true});
+                const dpi = devicePixelRatio;
+                const y = Math.floor(25.5 * dpi);
+                const matches = clips.every(clip => {
+                    trackScroller.scrollLeft = clip.left;
+                    draw();
+                    const x = Math.floor((clip.left - trackScroller.scrollLeft + 4) * dpi);
+                    ctx.drawImage(ui.wave, x, y, 1, 1, 0, 0, 1, 1);
+                    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+                    const mark = ui.text.querySelector(`[data-segment="${clip.segment.id}"]`);
+                    return getComputedStyle(mark).backgroundColor === `rgb(${r}, ${g}, ${b})`;
+                });
+                trackScroller.scrollLeft = originalScroll;
+                draw();
+                return matches;
+            })()""")
+
         def generated(n):
             sync(
                 f"job.id !== window.priorJob && job.phase === 'done' && job.done === {n} && !job.failed.length",
@@ -133,7 +163,7 @@ def check(exe, out, shots=False, long=False, require_parallel=False):
         shot("02-pasted")
         view = saved()
         assert len(view["segments"]) == 4
-        sync("ui.text.querySelectorAll('span.segment-even').length === 2")
+        check_palette("pending", "pending", "pending", "pending")
         assert js(
             "[...ui.text.querySelectorAll('span.segment-text')].every(mark => {"
             "const span = workspace.segments.find(segment => segment.id === mark.dataset.segment);"
@@ -192,6 +222,7 @@ def check(exe, out, shots=False, long=False, require_parallel=False):
         )
         click("stop")
         sync("playback.state === 'stopped' && envelope.size === 4")
+        check_palette("even", "odd", "even", "odd")
         metrics["waveform_draw_ms"] = js(
             "(() => {const start = performance.now(); for (let i = 0; i < 100; ++i) draw();"
             "return (performance.now() - start) / 100;})()"
@@ -217,6 +248,7 @@ def check(exe, out, shots=False, long=False, require_parallel=False):
         assert changed["segments"][0]["selected"] is None and changed["segments"][0]["stale"]
         assert [item["selected"] for item in changed["segments"][1:]] == original[1:]
         assert js("ui.export.disabled")
+        check_palette("pending", "odd", "even", "odd")
         shot("07-local-edit")
         js("ui.auto.checked = false")
         began = time.perf_counter()

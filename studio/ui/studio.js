@@ -4,6 +4,12 @@ const { invoke } = window.__TAURI__.core;
 const ui = Object.fromEntries([...document.querySelectorAll("[id]")].map(node => [node.id, node]));
 const trackScroller = ui["track-scroll"];
 const zoomInput = ui["track-zoom"];
+const theme = getComputedStyle(document.documentElement);
+const segmentColors = {
+    even: { stripe: theme.getPropertyValue("--segment-even").trim(), peak: "#87bdad", elapsed: "#bce6d9" },
+    odd: { stripe: theme.getPropertyValue("--segment-odd").trim(), peak: "#b2a1ce", elapsed: "#dcd0f2" },
+    pending: { stripe: theme.getPropertyValue("--segment-pending").trim() },
+};
 const flags = { loading: 1, ready: 2, httpBusy: 128, intel: 256 };
 const rate = 32000;
 let state = { flags: flags.loading, profile: {} };
@@ -25,6 +31,7 @@ const has = flag => Boolean(state.flags & flag);
 const running = () => ["running", "cancelling"].includes(job.phase);
 const generatingHere = () => running() && job.workspace === workspace?.id;
 const exact = () => Boolean(workspace && draft === saved && !composing);
+const settingsMatch = () => settings?.speed === workspace?.settings.speed && settings?.voice === workspace?.settings.voice;
 const currentSegment = () => selected.length === 1 ? clipById.get(selected[0])?.segment : null;
 const takeFor = (segment, id) => segment?.takes.find(take => take.id === id && take.available);
 const selectedTake = segment => takeFor(segment, segment?.selected);
@@ -34,7 +41,7 @@ const playback = new SegmentPlayback({
     resolve: (id, alternate) => {
         if (!exact() && !decorated.some(segment => segment.id === id)) return null;
         const segment = clipById.get(id)?.segment;
-        if (!segment || settings.speed !== workspace.settings.speed || settings.voice !== workspace.settings.voice) return null;
+        if (!segment || !settingsMatch()) return null;
         return (alternate ? takeFor(segment, alternate) : selectedTake(segment))?.id;
     },
     generating: generatingHere,
@@ -151,7 +158,8 @@ function requestDecorations() {
     decorationFrame = requestAnimationFrame(() => {
         decorationFrame = 0;
         if (composing) return;
-        editor.decorate(decorated, new Set(selected), new Set(generatingHere() ? job.active : []), playback.cursor?.id);
+        const segments = settingsMatch() ? decorated : decorated.map(segment => ({ ...segment, tone: "pending" }));
+        editor.decorate(segments, new Set(selected), new Set(generatingHere() ? job.active : []), playback.cursor?.id);
     });
 }
 
@@ -214,10 +222,10 @@ function applyView(view, replace = false) {
         autoStarted = true;
         hasText = /\S/.test(view.script);
     }
-    decorated = view.segments.map((segment, index) => ({ ...segment, odd: index % 2 !== 0 }));
+    layoutTrack();
+    decorated = clips.map(({ segment, tone }) => ({ ...segment, tone }));
     ui.count.textContent = `${editor.length} 字符`;
     requestDecorations();
-    layoutTrack();
     updateSelection();
     render();
 }
@@ -391,11 +399,12 @@ function layoutTrack() {
     const scale = Math.min(138, Math.max(68, (viewport - segments.length) * rate / Math.max(rate, frames)));
     const gap = Math.round(playback.gap() * rate);
     let left = 0, framesBefore = 0, count = 0;
-    clips = segments.map(segment => {
+    clips = segments.map((segment, index) => {
         const take = selectedTake(segment);
         const baseWidth = take ? Math.max(60, Math.ceil(take.frames / rate * scale)) : 80;
         const width = Math.round(baseWidth * zoom);
-        const clip = { segment, take, left, width, framesBefore };
+        const tone = take ? (index % 2 ? "odd" : "even") : "pending";
+        const clip = { segment, take, tone, left, width, framesBefore };
         left += width;
         if (take) {
             framesBefore += take.frames + gap;
@@ -489,18 +498,21 @@ function draw() {
     const chosen = new Set(selected);
     const cursor = playback.active ? playback.cursor : seek ?? playback.cursor;
     const provisional = exact() ? null : new Set(decorated.map(segment => segment.id));
-    const settingsChanged = settings?.speed !== workspace?.settings.speed || settings?.voice !== workspace?.settings.voice;
+    const settingsChanged = !settingsMatch();
     const generating = new Set(generatingHere() ? job.active : []);
     ctx.font = "11px 'Segoe UI', 'Microsoft YaHei UI'";
     for (let index = clipIndex(scroll); index < clips.length; index += 1) {
-        const { segment, take, left, width: length } = clips[index];
+        const { segment, take, tone, left, width: length } = clips[index];
         const updating = provisional && (settingsChanged || !provisional.has(segment.id));
         const x = left - scroll;
         if (x >= width) break;
         const playing = cursor?.id === segment.id;
-        ctx.fillStyle = playing ? "#24413a" : chosen.has(segment.id) ? "#293944" :
+        const colors = segmentColors[updating ? "pending" : tone];
+        ctx.fillStyle = playing ? "#27343b" : chosen.has(segment.id) ? "#293944" :
             generating.has(segment.id) ? "#39352a" : index % 2 ? "#1b2026" : "#171c21";
         ctx.fillRect(x, ruler, length, height - ruler);
+        ctx.fillStyle = colors.stripe;
+        ctx.fillRect(x + 1, ruler, length - 1, 3);
         ctx.fillStyle = "#3a4650";
         ctx.fillRect(x, 0, 1, height);
         ctx.fillStyle = "#bdc7d1";
@@ -520,7 +532,7 @@ function draw() {
                     min = Math.min(min, peaks[bin][0]);
                     max = Math.max(max, peaks[bin][1]);
                 }
-                ctx.fillStyle = px < position ? "#9ee3ca" : "#758eab";
+                ctx.fillStyle = px < position ? colors.elapsed : colors.peak;
                 ctx.fillRect(x + px, mid - max / 32768 * area, 1, Math.max(1, (max - min) / 32768 * area));
             }
         }

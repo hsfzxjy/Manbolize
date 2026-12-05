@@ -87,10 +87,10 @@ class ScriptEditor {
     }
 
     decorate(segments, selection, generating, playing) {
-        const marks = segments.map(({ id, start, end, odd, stale }) => {
+        const marks = segments.map(({ id, start, end, tone, stale }) => {
             const classes = [
                 "segment-text",
-                odd ? "segment-odd" : "segment-even",
+                `segment-${tone}`,
                 stale && "segment-stale",
                 generating.has(id) && "segment-generating",
                 selection.has(id) && "segment-selection",
