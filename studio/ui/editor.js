@@ -92,7 +92,7 @@ class ScriptEditor {
                 "segment-text",
                 odd ? "segment-odd" : "segment-even",
                 stale && "segment-stale",
-                id === generating && "segment-generating",
+                generating.has(id) && "segment-generating",
                 selection.has(id) && "segment-selection",
                 id === playing && "segment-playing",
             ].filter(Boolean).join(" ");

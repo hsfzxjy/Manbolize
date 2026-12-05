@@ -149,7 +149,7 @@ function requestDecorations() {
     decorationFrame = requestAnimationFrame(() => {
         decorationFrame = 0;
         if (composing) return;
-        editor.decorate(decorated, new Set(selected), generatingHere() ? job.segment : null, playback.cursor?.id);
+        editor.decorate(decorated, new Set(selected), new Set(generatingHere() ? job.active : []), playback.cursor?.id);
     });
 }
 
@@ -471,7 +471,7 @@ function draw() {
     const cursor = playback.active ? playback.cursor : seek ?? playback.cursor;
     const provisional = exact() ? null : new Set(decorated.map(segment => segment.id));
     const settingsChanged = settings?.speed !== workspace?.settings.speed || settings?.voice !== workspace?.settings.voice;
-    const generating = generatingHere() ? job.segment : null;
+    const generating = new Set(generatingHere() ? job.active : []);
     ctx.font = "11px 'Segoe UI', 'Microsoft YaHei UI'";
     for (let index = clipIndex(scroll); index < clips.length; index += 1) {
         const { segment, take, left, width: length } = clips[index];
@@ -480,12 +480,12 @@ function draw() {
         if (x >= width) break;
         const playing = cursor?.id === segment.id;
         ctx.fillStyle = playing ? "#24413a" : chosen.has(segment.id) ? "#293944" :
-            segment.id === generating ? "#39352a" : index % 2 ? "#1b2026" : "#171c21";
+            generating.has(segment.id) ? "#39352a" : index % 2 ? "#1b2026" : "#171c21";
         ctx.fillRect(x, ruler, length, height - ruler);
         ctx.fillStyle = "#3a4650";
         ctx.fillRect(x, 0, 1, height);
         ctx.fillStyle = "#bdc7d1";
-        ctx.fillText(`${index + 1}  ${updating ? "更新中" : take ? time(take.frames) : segment.id === generating ? "生成中" :
+        ctx.fillText(`${index + 1}  ${updating ? "更新中" : generating.has(segment.id) ? "生成中" : take ? time(take.frames) :
             job.workspace === workspace?.id && job.failed?.includes(segment.id) ? "失败" : segment.stale ? "待更新" : "缺失"}`,
             x + 5, 16, length - 10);
         if (!take || updating) continue;
@@ -572,7 +572,7 @@ async function poll() {
         ]);
         state = next;
         const incoming = job.id === previousJob || job.id === status.job.id ? status.job : job;
-        const jobChanged = job.segment !== incoming.segment || job.phase !== incoming.phase;
+        const jobChanged = job.active?.join() !== incoming.active.join() || job.phase !== incoming.phase;
         if (!changing && id === workspace?.id && workspace && exact() && status.revision > workspace.revision) {
             const version = draft;
             const view = await invoke("workspace_view", { id });

@@ -357,6 +357,25 @@ pub struct Target {
     span: Span,
 }
 
+#[cfg(test)]
+impl Target {
+    pub(crate) fn for_segment(segment: Uuid) -> Self {
+        let text = "早上好";
+        Self {
+            segment,
+            input: Input {
+                text: text.into(),
+                settings: Settings::default(),
+            },
+            span: Span {
+                start: 0,
+                end: text.chars().count(),
+                text: text.into(),
+            },
+        }
+    }
+}
+
 pub struct Store {
     root: PathBuf,
     docs: HashMap<Uuid, Document>,
@@ -522,8 +541,10 @@ impl Store {
             .join(format!("{id}.wav"))
     }
 
-    pub fn pending(&self, workspace: Uuid) -> PathBuf {
-        self.folder(workspace).join("audio").join("render.pending")
+    pub fn pending(&self, workspace: Uuid, task: Uuid) -> PathBuf {
+        self.folder(workspace)
+            .join("audio")
+            .join(format!(".manbolize-render-{task}.tmp"))
     }
 
     pub fn revision(&self, id: Uuid) -> Option<u64> {

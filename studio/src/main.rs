@@ -40,18 +40,23 @@ struct RawState {
 
 #[link(name = "ManbolizeCore")]
 extern "C" {
-    fn em_create() -> *mut c_void;
+    fn em_create_studio() -> *mut c_void;
     fn em_destroy(core: *mut c_void);
     fn em_load(core: *mut c_void, index: *const c_char, intel: i32) -> i32;
-    fn em_cancel(core: *mut c_void) -> i32;
     fn em_snapshot(core: *mut c_void, state: *mut RawState) -> i32;
     fn em_http(core: *mut c_void, port: u32) -> i32;
-    fn em_render_segment(
-        core: *mut c_void,
+    fn em_studio_begin(core: *mut c_void, contexts: *mut u32) -> *mut c_void;
+    fn em_studio_render(
+        job: *mut c_void,
         source: *const c_char,
         speed: f64,
+        seed: u32,
         path: *const c_char,
+        cancelled: extern "C" fn(*const c_void) -> i32,
+        context: *const c_void,
+        message: *mut c_char,
     ) -> i32;
+    fn em_studio_end(job: *mut c_void);
     fn em_segment_spans(source: *const c_char, capacity: u64, pairs: *mut u64) -> i32;
     fn em_segment_silence_ms() -> u32;
 }
@@ -73,10 +78,6 @@ impl Core {
         let mut raw = std::mem::MaybeUninit::<RawState>::uninit();
         accepted(unsafe { em_snapshot(self.0.as_ptr(), raw.as_mut_ptr()) })?;
         Ok(unsafe { raw.assume_init() })
-    }
-
-    fn cancel(&self) {
-        unsafe { em_cancel(self.0.as_ptr()) };
     }
 }
 
@@ -211,12 +212,11 @@ fn close_ready(studio: State<'_, Studio>) {
 }
 
 #[tauri::command]
-fn finish_close(
-    window: WebviewWindow,
-    core: State<'_, Arc<Core>>,
-    studio: State<'_, Studio>,
-) -> Result<(), String> {
-    studio.stop(&core);
+async fn finish_close(window: WebviewWindow, studio: State<'_, Studio>) -> Result<(), String> {
+    let studio = studio.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || studio.close())
+        .await
+        .map_err(|e| e.to_string())?;
     window.destroy().map_err(|e| e.to_string())
 }
 
@@ -242,7 +242,7 @@ fn run() -> Result<(), String> {
     tauri::webview_version().map_err(|_| {
         "Studio 需要 Microsoft Edge WebView2 Runtime。可先使用 Manbolize.exe，或从微软获取 WebView2 Evergreen 离线安装包。".to_string()
     })?;
-    let core = Core(NonNull::new(unsafe { em_create() }).ok_or("无法启动曼波话本地引擎。")?);
+    let core = Core(NonNull::new(unsafe { em_create_studio() }).ok_or("无法启动曼波话本地引擎。")?);
     tauri::Builder::default()
         .manage(Arc::new(core))
         .setup(|app| {
@@ -260,13 +260,17 @@ fn run() -> Result<(), String> {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
                 let studio = window.state::<Studio>();
-                if studio.listening.load(std::sync::atomic::Ordering::Relaxed)
-                    && window.emit("studio-close", ()).is_ok()
+                if !studio.listening.load(std::sync::atomic::Ordering::Relaxed)
+                    || window.emit("studio-close", ()).is_err()
                 {
-                    api.prevent_close();
-                } else {
-                    studio.stop(&window.state::<Arc<Core>>());
+                    let studio = studio.inner().clone();
+                    let window = window.clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        studio.close();
+                        let _ = window.destroy();
+                    });
                 }
             }
         })

@@ -41,6 +41,16 @@ The historical seeded comparison after adding workspaces used the CalVer rehears
 
 The switch to inline CodeMirror marks at `099d450` increased the Studio executable by 81,920 bytes and the staged payload by 92,682 bytes including notices. The 108,900-code-unit paste reached native segmentation in 0.586 s in the editor trial, compared with 0.379 s in the earlier workspace run. These figures describe historical stages and their test inputs. See the archived tables via `git show 6592f69:docs/milestones/008-studio-workspaces.md` and `git show 6592f69:docs/milestones/009-studio-segment-coloring.md`.
 
+## Studio parallel synthesis
+
+The local `explore/parallel-synthesis` branch at `e00ec98cd6cf8f5cbd56118748f26fdf4827779b` records the prototype evidence. On the Core Ultra 5 125H, independent four-context synthesis reduced median wall time from 76.31 s to 42.89 s for 86.4 s of audio. First ordered PCM was ready in 3.19 s with first-segment priority, compared with 3.23 s in serial. The prototype matched all 20 segment PCM payloads and recorded overlapping decoder calls. The production integration uses the ordinary-output and random-input mechanisms from `ed0de84` and first-alone scheduling from `c69f4fa`.
+
+A new packaged Studio smoke check on the same host generated four short Mandarin segments under the default policy. The first take committed at 2.29 s, the Web Audio playback clock advanced at 2.53 s, and generation finished at 6.63 s. Three later segments were active together. Studio reported five NPU and four GPU runs including initialization, with no accelerator fallback. This was an application integration check with its own inputs and timing boundaries. See [production test entry points](BUILD.md#test-entry-points).
+
+A focused CPU check through the Studio ABI exercised one, two and four contexts. A short same-seed Mandarin take matched across those configurations and on retry. One active call stopped at a model boundary while its peers completed. A prepared legacy formant voice rendered serially. With the GPU plugin omitted from an isolated stage, the NPU counter advanced and the encoder fell back to CPU.
+
+Deferred checks include second-hardware-class benchmarking, resource-limit testing on small machines, extensive blinded listening and multi-hour endurance. The production smoke check measures a Web Audio clock and take readiness. Audible speaker onset and a matched production throughput comparison remain unmeasured.
+
 ## Reference alignment
 
 The [formant reproduction workflow](MAMBO.md#reproduce-the-development-formant-profile) uses the upstream 20240821v2 CPU oracle. In the matched-input trials at `ddb00db`, zero-based positional indices reduced encoder relative L2 from .153–.157 to about 1.8e-7 or below. Reference punctuation and quiet padding yielded 141 prompt codes. Fixed acoustic style matched the reference means and log-scales within 2.57e-7. Explicit FP32 on Arc restored prompt-code parity. Independently prepared formant holdouts matched target phones and prompt codes, with encoder relative L2 .000731–.000928.

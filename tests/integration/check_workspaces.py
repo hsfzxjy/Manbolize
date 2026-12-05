@@ -14,7 +14,7 @@ import psutil
 import win32gui
 
 from tests.integration.check_gui import u, wait, windows
-from tests.integration.check_http import request
+from tests.integration.check_http import measure, payload, request
 from tests.integration.check_long import MANUSCRIPT
 from tests.integration.check_stream import TEXT
 from tests.integration.check_studio import WebView, free_port, page
@@ -74,7 +74,7 @@ def assembly(path, directory, view, gap):
     return frames
 
 
-def check(exe, out, shots=False, long=False):
+def check(exe, out, shots=False, long=False, require_parallel=False):
     out.mkdir(parents=True, exist_ok=False)
     data = out / "workspaces"
     u.SetProcessDPIAware()
@@ -150,10 +150,20 @@ def check(exe, out, shots=False, long=False):
         shot("03-segmented")
         started = time.perf_counter()
         click("generate")
-        sync("job.phase === 'running' && !!job.segment")
+        sync("job.phase === 'running' && job.active.length > 0")
+        assert js(
+            "job.done === 0 && job.active.length === 1 && job.active[0] === workspace.segments[0].id"
+        )
+        status, _, body = request(
+            api, "POST", "/v1/audio/speech", payload("同时朗读。", js("state.profile.id"))
+        )
+        assert status == 429, (status, body[:300], js("job"))
         shot("04-generating")
         sync("validCount > 0")
         metrics["first_completed_take_s"] = time.perf_counter() - started
+        if require_parallel:
+            sync("job.active.length > 1")
+            metrics["observed_active_segments"] = js("job.active.length")
         sync("job.phase === 'running' && playback.cursor?.seconds > 0")
         metrics["first_playback_clock_s"] = time.perf_counter() - started
         shot("05-playing-during-generation")
@@ -169,6 +179,11 @@ def check(exe, out, shots=False, long=False):
         )
         assert metrics["intel"]["npu"] > 0 and metrics["intel"]["gpu"] > 0
         assert not metrics["intel"]["fallback"]
+        status, kind, body = request(
+            api, "POST", "/v1/audio/speech", payload("现在可以继续朗读。", js("state.profile.id"))
+        )
+        assert status == 200 and kind == "audio/wav", (status, body[:300])
+        metrics["studio_http_seconds"] = measure(body)["seconds"]
         metrics["peak_main_working_set_bytes"] = psutil.Process(proc.pid).memory_info().peak_wset
         metrics["sampled_webview_process_rss_bytes"] = sum(
             child.memory_info().rss
@@ -240,7 +255,7 @@ def check(exe, out, shots=False, long=False):
 
         js("editor.focus(); editor.select(0, 1)")
         click("regenerate-selected")
-        sync("job.id !== window.priorJob && job.phase === 'running' && !!job.segment")
+        sync("job.id !== window.priorJob && job.phase === 'running' && job.active.length > 0")
         edit("午后", "editor.select(0, 2)")
         late = generated(1)
         assert late["segments"][0]["selected"] is None
@@ -301,6 +316,7 @@ def check(exe, out, shots=False, long=False):
             "job.done >= 1 && job.done < 4 && workspace.segments.every(segment => segment.selected)"
         )
         assert js("playback.active")
+        assert not list((folder / "audio").glob(".manbolize-render-*.tmp"))
         shot("09-cancelled")
         click("stop")
 
@@ -360,7 +376,7 @@ def check(exe, out, shots=False, long=False):
         sync(f"workspace.id === {json.dumps(workspace_id)}")
         selected = js("workspace.segments.map(segment => segment.selected)")
         click("regenerate-all")
-        sync("job.phase === 'running' && !!job.segment")
+        sync("job.phase === 'running' && job.active.length > 0")
         js(f"document.querySelector('[data-workspace={json.dumps(secondary)}]').click()")
         sync(f"workspace.id === {json.dumps(secondary)} && !changing")
         assert js(f"job.workspace === {json.dumps(workspace_id)} && validCount === 0")
@@ -435,5 +451,12 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--screenshots", action="store_true")
     parser.add_argument("--long", action="store_true")
+    parser.add_argument("--require-parallel", action="store_true")
     args = parser.parse_args()
-    check(args.exe.resolve(), args.output.resolve(), args.screenshots, args.long)
+    check(
+        args.exe.resolve(),
+        args.output.resolve(),
+        args.screenshots,
+        args.long,
+        args.require_parallel,
+    )
