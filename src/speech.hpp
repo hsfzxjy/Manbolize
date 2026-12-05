@@ -26,15 +26,34 @@ void enumerate(Devices& devices);
 
 class Speech {
     std::unique_ptr<genie::Engine> engine;
-    std::mutex slot;
+    std::atomic_bool busy{};
     std::ofstream profile;
+    std::mutex profile_mutex;
+    bool request_sampling = false;
+
+    std::shared_ptr<Recording> synth_segment(std::string_view text, double speed, unsigned seed,
+                                             const std::function<bool()>& cancelled);
 
    public:
+    class Operation {
+        Speech& speech;
+
+       public:
+        explicit Operation(Speech& speech);
+        ~Operation();
+        Operation(const Operation&) = delete;
+        Operation& operator=(const Operation&) = delete;
+
+        unsigned contexts() const noexcept;
+        void render(std::string_view text, double speed, unsigned seed,
+                    const std::function<bool()>& cancelled, const std::filesystem::path& path);
+    };
+
     Devices devices;
     std::atomic_bool ready{}, stopping{};
     std::string load_error;
     std::string voice_id = "formant", voice_label = "合成参考测试音色";
-    void load(bool intel, const std::filesystem::path& index = "files.json");
+    void load(bool intel, const std::filesystem::path& index = "files.json", bool studio = false);
     std::shared_ptr<Recording> synth(TextReader input, const std::function<bool()>& cancelled,
                                      double speed = 1.0,
                                      const std::function<void(size_t)>& progress = {},

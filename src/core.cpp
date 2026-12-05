@@ -86,6 +86,7 @@ struct em_core {
     std::unique_ptr<Service> service;
     std::jthread worker, server_job, saving, player;
     std::atomic_bool cancel{};
+    const bool studio;
     bool closing = false;
     uint32_t flags = EM_INTEL, port = 0;
     uint64_t serial = 0;
@@ -93,7 +94,7 @@ struct em_core {
     Playback playback;
     std::string message;
 
-    em_core() {
+    explicit em_core(bool studio) : studio(studio) {
         player = std::jthread([this] { pump(); });
     }
 
@@ -146,6 +147,16 @@ struct em_core {
     }
 };
 
+struct em_studio_job {
+    em_core& core;
+    Speech::Operation operation;
+    const unsigned contexts;
+    std::atomic_uint active{};
+
+    explicit em_studio_job(em_core& core)
+        : core(core), operation(*core.speech), contexts(operation.contexts()) {}
+};
+
 namespace {
 template <class F>
 int command(em_core* core, F&& run) noexcept {
@@ -164,14 +175,20 @@ int command(em_core* core, F&& run) noexcept {
 }
 }  // namespace
 
-em_core* em_create() noexcept {
+namespace {
+em_core* create_core(bool studio) noexcept {
     try {
         SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-        return new em_core;
+        return new em_core(studio);
     } catch (...) {
         return nullptr;
     }
 }
+}  // namespace
+
+em_core* em_create() noexcept { return create_core(false); }
+
+em_core* em_create_studio() noexcept { return create_core(true); }
 
 void em_destroy(em_core* core) noexcept { delete core; }
 
@@ -186,7 +203,7 @@ int em_load(em_core* core, const char* index, int intel) noexcept {
         core->speech = std::move(speech);
         auto flags = (core->flags & (EM_COMPLETE | EM_EXPORTING)) | (intel ? EM_INTEL : 0u);
         core->worker = std::jthread([core, path = std::move(path), intel] {
-            core->speech->load(intel != 0, path);
+            core->speech->load(intel != 0, path, core->studio);
             std::lock_guard lock(core->mutex);
             core->flags &= ~EM_LOADING;
             if (core->speech->ready)
@@ -198,6 +215,51 @@ int em_load(em_core* core, const char* index, int intel) noexcept {
         core->message.clear();
         return 1;
     });
+}
+
+em_studio_job* em_studio_begin(em_core* core, unsigned* contexts) noexcept {
+    if (!contexts) return nullptr;
+    em_studio_job* job = nullptr;
+    command(core, [&] {
+        if (!core->studio || !(core->flags & EM_READY) || (core->flags & EM_GENERATING)) return 0;
+        auto admitted = std::make_unique<em_studio_job>(*core);
+        *contexts = admitted->contexts;
+        core->flags |= EM_GENERATING;
+        core->message.clear();
+        job = admitted.release();
+        return 1;
+    });
+    return job;
+}
+
+int em_studio_render(em_studio_job* job, const char* text, double speed, unsigned seed, const char* path,
+                     em_studio_cancelled cancelled, const void* context, char message[1024]) noexcept {
+    if (!job || !text || !path || !cancelled || !message) return 0;
+    message[0] = 0;
+    const auto already_active = job->active.fetch_add(1, std::memory_order_relaxed);
+    struct ActiveCall {
+        std::atomic_uint& active;
+        ~ActiveCall() { active.fetch_sub(1, std::memory_order_relaxed); }
+    } call{job->active};
+    if (already_active >= job->contexts) return 0;
+    try {
+        job->operation.render(
+            text, speed, seed, [&] { return cancelled(context) != 0; }, absolute_path(path));
+        return 1;
+    } catch (const std::exception& e) {
+        copy_text(*reinterpret_cast<char (*)[1024]>(message), e.what());
+    } catch (...) {
+        copy_text(*reinterpret_cast<char (*)[1024]>(message), "Local inference failed.");
+    }
+    return -1;
+}
+
+void em_studio_end(em_studio_job* job) noexcept {
+    if (!job) return;
+    auto& core = job->core;
+    std::lock_guard lock(core.mutex);
+    delete job;
+    core.flags &= ~EM_GENERATING;
 }
 
 int em_generate(em_core* core, const char* source, int file, double speed, int autoplay) noexcept {

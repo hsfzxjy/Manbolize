@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <openvino/openvino.hpp>
 
+#include "segment_context.hpp"
 #include "speech.hpp"
 namespace {
 ov::Core& core() {
@@ -23,6 +24,7 @@ class IntelSession final : public ModelSession {
     SessionConfig config_;
     Specs in_, out_;
     ov::CompiledModel compiled_;
+    std::mutex run_mutex_;
     std::unique_ptr<ModelSession> cpu_;
     bool disabled_ = false;
     std::vector<Tensor> fallback(const TensorFeed& feed) {
@@ -55,6 +57,8 @@ class IntelSession final : public ModelSession {
     const Specs& outputs() const override { return out_; }
     const std::string& model_path() const override { return path_; }
     std::vector<Tensor> run(const TensorFeed& feed) override {
+        std::lock_guard run_lock(run_mutex_);
+        manbolize::SegmentContext::check();
         size_t length = bert_ ? feed.front().second.ints().size() : 0;
         if (length > 64) {
             std::lock_guard g(devices_.mutex);
@@ -92,6 +96,7 @@ class IntelSession final : public ModelSession {
                 ++devices_.npu_runs;
             else
                 ++devices_.gpu_runs;
+            if (auto* context = manbolize::SegmentContext::current) context->used_accelerator = true;
             return values;
         } catch (const std::exception& e) {
             {

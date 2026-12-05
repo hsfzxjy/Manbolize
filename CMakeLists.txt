@@ -29,6 +29,16 @@ list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/engine/t2s.cpp")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/v2_decode.cpp"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/v2_decode.py" "${SDK}/src/engine/t2s.cpp" "${CMAKE_BINARY_DIR}/v2_decode.cpp"
     DEPENDS tools/build/v2_decode.py "${SDK}/src/engine/t2s.cpp" VERBATIM)
+list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/runtime/ort_backend.cpp")
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/include/genie")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS tools/build/shared_ort.py "${SDK}/include/genie/config.hpp")
+execute_process(COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/shared_ort.py" config
+    "${SDK}/include/genie/config.hpp" "${CMAKE_BINARY_DIR}/include/genie/config.hpp"
+    COMMAND_ERROR_IS_FATAL ANY)
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/shared_ort.cpp"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/shared_ort.py" backend
+    "${SDK}/src/runtime/ort_backend.cpp" "${CMAKE_BINARY_DIR}/shared_ort.cpp"
+    DEPENDS tools/build/shared_ort.py "${SDK}/src/runtime/ort_backend.cpp" VERBATIM)
 list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/scheduler/scheduler.cpp")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/long_scheduler.cpp"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/long_scheduler.py" "${SDK}/src/scheduler/scheduler.cpp" "${CMAKE_BINARY_DIR}/long_scheduler.cpp"
@@ -37,8 +47,8 @@ list(REMOVE_ITEM GENIE_SOURCES "${SDK}/src/text/segmenter.cpp")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/segment_spans.cpp"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/build/segment_spans.py" "${SDK}/src/text/segmenter.cpp" "${CMAKE_BINARY_DIR}/segment_spans.cpp"
     DEPENDS tools/build/segment_spans.py "${SDK}/src/text/segmenter.cpp" VERBATIM)
-add_library(voice_engine STATIC ${GENIE_SOURCES} "${CMAKE_BINARY_DIR}/long_scheduler.cpp" "${CMAKE_BINARY_DIR}/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/v2_engine.cpp" "${CMAKE_BINARY_DIR}/v2_decode.cpp" "${CMAKE_BINARY_DIR}/segment_spans.cpp")
-target_include_directories(voice_engine PUBLIC "${SDK}/include" PRIVATE "${SDK}/src" "${CMAKE_BINARY_DIR}/include" "${CMAKE_SOURCE_DIR}/.cache/ort/build/native/include")
+add_library(voice_engine STATIC ${GENIE_SOURCES} "${CMAKE_BINARY_DIR}/long_scheduler.cpp" "${CMAKE_BINARY_DIR}/pinyin_table.cpp" "${CMAKE_BINARY_DIR}/v2_engine.cpp" "${CMAKE_BINARY_DIR}/v2_decode.cpp" "${CMAKE_BINARY_DIR}/segment_spans.cpp" "${CMAKE_BINARY_DIR}/shared_ort.cpp" src/request_sampling.cpp)
+target_include_directories(voice_engine PUBLIC "${CMAKE_BINARY_DIR}/include" "${SDK}/include" PRIVATE "${SDK}/src" src "${CMAKE_SOURCE_DIR}/.cache/ort/build/native/include")
 set(PROJECT_VERSION 0.5.0)
 set(PROJECT_VERSION_MAJOR 0)
 set(PROJECT_VERSION_MINOR 5)

@@ -49,6 +49,7 @@ EM_CORE int em_load(em_core* core, const char* index, int intel) EM_NOEXCEPT;
 EM_CORE int em_generate(em_core* core, const char* source, int file, double speed,
                         int autoplay) EM_NOEXCEPT;
 EM_CORE int em_cancel(em_core* core) EM_NOEXCEPT;
+
 EM_CORE int em_snapshot(em_core* core, em_state* out) EM_NOEXCEPT;
 EM_CORE int em_control(em_core* core, uint32_t action, uint64_t frame) EM_NOEXCEPT;
 EM_CORE int em_export(em_core* core, const char* path) EM_NOEXCEPT;
@@ -66,6 +67,19 @@ EM_CORE int em_segment_spans(const char* source, uint64_t capacity, uint64_t* pa
 EM_CORE int em_render_segment(em_core* core, const char* source, double speed,
                               const char* destination) EM_NOEXCEPT;
 EM_CORE uint32_t em_segment_silence_ms(void) EM_NOEXCEPT;
+
+// Private Studio API. One admitted operation owns the engine's synthesis slot.
+// Render calls may overlap up to the returned context count. Join all calls and
+// end the operation before destroying the core. Use a separate message buffer per call.
+// The cancellation callback runs synchronously on the calling thread.
+typedef struct em_studio_job em_studio_job;
+typedef int (*em_studio_cancelled)(const void* context);
+EM_CORE em_core* em_create_studio(void) EM_NOEXCEPT;
+EM_CORE em_studio_job* em_studio_begin(em_core* core, unsigned* contexts) EM_NOEXCEPT;
+EM_CORE int em_studio_render(em_studio_job* job, const char* text, double speed, unsigned seed,
+                             const char* path, em_studio_cancelled cancelled, const void* context,
+                             char message[1024]) EM_NOEXCEPT;
+EM_CORE void em_studio_end(em_studio_job* job) EM_NOEXCEPT;
 
 #ifdef __cplusplus
 }
