@@ -1,8 +1,12 @@
-# 曼波话
+<div align="center">
 
-<img src="studio/ui/manbolize.svg" alt="曼波话标志" width="84" height="84">
+<img src="studio/ui/manbolize.svg" alt="曼波话标志" width="92" height="92">
 
-[English](README.en.md)
+<h1>Manbolize（曼波话）</h1>
+
+简体中文 | [English](README.en.md)
+
+</div>
 
 **Manbolize（曼波话）** 是一款本地离线运行的 Windows 普通话语音合成工具，内置「曼波」音色，开箱即用。无论是录制短句旁白，还是朗读整篇长文稿，都可以直接生成并导出为音频文件；所有模型与音频处理均在本地完成，断网也能正常使用。
 

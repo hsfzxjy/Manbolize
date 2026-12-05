@@ -1,8 +1,13 @@
-# Manbolize · Mandarin TTS with Mambo
+<div align="center">
 
-<img src="studio/ui/manbolize.svg" alt="Manbolize logo" width="84" height="84">
+<img src="studio/ui/manbolize.svg" alt="Manbolize logo" width="92" height="92">
 
-[中文指南](README.md)
+<h1>Manbolize · Mandarin TTS with Mambo</h1>
+
+
+English | [中文指南](README.md)
+
+</div>
 
 **Manbolize** is an offline Mandarin Chinese text-to-speech (TTS) desktop app powered by the Mambo voice. Whether you need a quick voiceover line or a full-length narration, you can generate speech locally and export the result as a WAV file—no internet connection required, with voice checkpoints and models bundled right in the app.
 
